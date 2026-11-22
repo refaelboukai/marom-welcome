@@ -1,6 +1,7 @@
 import { FORM_STEPS, FormGroup, isFieldVisible } from "@/data/enrollment-form";
 import { EnrollmentForm, FormValues, flattenForm } from "@/lib/enrollment";
 import { renderPagedHTMLToPDF } from "@/lib/pdf-export";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import { getEnrollmentDocUrl, fileNameFromPath } from "@/lib/enrollment-uploads";
 import logo from "@/assets/logo.jpeg";
 
@@ -209,7 +210,7 @@ export async function generateEnrollmentPDF(
   values: FormValues,
   studentName: string,
   subtitle = "",
-  opts?: { targetWindow?: Window | null; compact?: boolean },
+  opts?: DocumentOutputOptions,
 ) {
   const compact = !!opts?.compact;
   const src = await logoData();
@@ -281,7 +282,7 @@ export function mergeForms(a: FormValues, b: FormValues): FormValues {
 export async function generateCombinedEnrollmentPDF(
   formA: EnrollmentForm,
   formB: EnrollmentForm,
-  opts?: { compact?: boolean },
+  opts?: DocumentOutputOptions,
 ) {
   const compact = !!opts?.compact;
   const a = flattenForm(formA);
@@ -339,6 +340,6 @@ export async function generateCombinedEnrollmentPDF(
   await renderPagedHTMLToPDF(
     pages,
     `טופס-קליטה-מאוחד${compact ? "-מוקטן" : ""}-${studentName || "תלמיד"}.pdf`,
-    { compact },
+    opts,
   );
 }

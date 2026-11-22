@@ -1,4 +1,5 @@
 import { copyText, labeledLink } from "@/lib/clipboard";
+import DocumentActions from "@/components/DocumentActions";
 import { useEffect, useState } from "react";
 import { Clock, Copy, Download, Loader2, MessageCircle, Plus, Save, Trash2 } from "lucide-react";
 import { APP_URL } from "@/lib/app-url";
@@ -179,10 +180,7 @@ const ShortDayAdmin = () => {
                 : "bg-muted text-muted-foreground"}`}>
               {DECISION_LABELS[r.decision] || r.decision}
             </span>
-            <button onClick={() => generateShortDayPDF(r, { compact: true })}
-              className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10" title="הורדת PDF">
-              <Download className="w-4 h-4" />
-            </button>
+            <DocumentActions generate={(opts) => generateShortDayPDF(r, opts)} />
             <button onClick={() => remove(r.id)}
               className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10" title="מחיקה">
               <Trash2 className="w-4 h-4" />

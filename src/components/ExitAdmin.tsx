@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DocumentActions from "@/components/DocumentActions";
 import { Copy, Download, Loader2, MessageCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { copyText, labeledLink } from "@/lib/clipboard";
@@ -70,7 +71,7 @@ const ExitAdmin = () => {
           <div className="flex gap-1.5">
             <button onClick={async () => toast[(await copyText(labeledLink(`אישור יציאה עצמאית — ${r.student_name}`, exitLink(r.token)))) ? "success" : "error"]("הקישור הועתק")} className="p-2 rounded-xl hover:bg-muted" title="העתקת קישור"><Copy className="w-4 h-4" /></button>
             {r.parent_phone && <button onClick={() => send(r)} className="p-2 rounded-xl text-primary hover:bg-primary/10" title="וואטסאפ"><MessageCircle className="w-4 h-4" /></button>}
-            {r.status === "submitted" && <button onClick={() => generateExitPDF(r.data)} className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1"><Download className="w-3.5 h-3.5" /> PDF</button>}
+            {r.status === "submitted" && <DocumentActions generate={(opts) => generateExitPDF(r.data, opts)} />}
             <button onClick={async () => { if (confirm("למחוק?")) { await deleteExit(r.id); load(); } }} className="p-2 rounded-xl text-destructive hover:bg-destructive/10"><Trash2 className="w-4 h-4" /></button>
           </div>
         </div>

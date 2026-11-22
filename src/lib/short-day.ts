@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { renderPagedHTMLToPDF } from "@/lib/pdf-export";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import moeState from "@/assets/moe-state.png";
 import moeDistrict from "@/assets/moe-district.png";
 
@@ -157,7 +158,7 @@ function header(districtSrc: string | null, moeSrc: string | null, subtitle: str
     </div>`;
 }
 
-export async function generateShortDayPDF(r: ShortDayRequest, opts?: { targetWindow?: Window | null; compact?: boolean }) {
+export async function generateShortDayPDF(r: ShortDayRequest, opts?: DocumentOutputOptions) {
   const [moeSrc, districtSrc] = await Promise.all([toDataUrl(moeState), toDataUrl(moeDistrict)]);
   const decided = r.decision === "approved" || r.decision === "rejected";
 

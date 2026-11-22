@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { renderPagedHTMLToPDF } from "@/lib/pdf-export";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import { APP_URL } from "@/lib/app-url";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import logo from "@/assets/logo.jpeg";
@@ -119,7 +120,7 @@ async function toDataUrl(url: string) {
 const box = (c?: boolean) => `<span style="display:inline-flex;width:14px;height:14px;border:1.5px solid #333;align-items:center;justify-content:center;font-weight:800;color:#1a5e42;margin-left:6px;vertical-align:middle;">${c ? "X" : ""}</span>`;
 const td = "border:1px solid #888;padding:6px;text-align:center;";
 
-export async function generateTripPDF(d: TripData, tripIn: Partial<TripDetails>) {
+export async function generateTripPDF(d: TripData, tripIn: Partial<TripDetails>, opts?: DocumentOutputOptions) {
   const t = { ...DEFAULT_TRIP, ...tripIn };
   const lg = await toDataUrl(logo);
   const head = `<div style="text-align:right;margin-bottom:12px;">${lg ? `<img src="${lg}" style="height:55px;"/>` : ""}</div>`;
@@ -149,5 +150,5 @@ export async function generateTripPDF(d: TripData, tripIn: Partial<TripDetails>)
       <p style="flex:1;margin:0;">שם האם/האב: <b>${esc(d.parent_name)}</b><br/>תאריך: ${esc(heDate(d.sign_date))}</p>
       <div style="flex:1;border-bottom:1px solid #888;">${d.signature?.startsWith("data:") ? `<img src="${d.signature}" style="width:100%;height:60px;object-fit:contain;"/>` : ""}<p style="margin:0;font-size:11px;">חתימה</p></div>
     </div>`);
-  await renderPagedHTMLToPDF([page1, page2], `אישור-טיול-${d.student_name || "תלמיד"}.pdf`);
+  await renderPagedHTMLToPDF([page1, page2], `אישור-טיול-${d.student_name || "תלמיד"}.pdf`, opts);
 }

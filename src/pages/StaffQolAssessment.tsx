@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import DocumentActions from "@/components/DocumentActions";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import { Button } from "@/components/ui/button";
 import LikertScale from "@/components/LikertScale";
 import { renderHTMLToPDF } from "@/lib/pdf-export";
@@ -34,7 +36,7 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
   const pageItems = STAFF_QOL_ITEMS.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
   const pageDone = pageItems.every((i) => typeof responses[i.id] === "number");
 
-  const handleDownload = async () => {
+  const handleDownload = async (options: DocumentOutputOptions) => {
     setExporting(true);
     setDownloadError(false);
     try {
@@ -81,9 +83,10 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
         </div>
       </div>`;
 
-      await renderHTMLToPDF(html, `איכות_חיים_${studentMode ? "תלמיד" : "צוות"}${name ? "_" + name.replace(/[\/<>:"|?*]/g, "_") : ""}.pdf`);
-    } catch {
+      await renderHTMLToPDF(html, `איכות_חיים_${studentMode ? "תלמיד" : "צוות"}${name ? "_" + name.replace(/[\/<>:"|?*]/g, "_") : ""}.pdf`, options);
+    } catch (error) {
       setDownloadError(true);
+      throw error;
     } finally {
       setExporting(false);
     }
@@ -261,9 +264,7 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
 
         {downloadError && <p role="alert" className="text-sm text-destructive mt-4">לא ניתן להוריד את הדוח כרגע. תמונת המצב נשארת מוצגת; אפשר לנסות שוב.</p>}
         <div className="flex flex-col sm:flex-row gap-3 mt-6">
-          <Button onClick={handleDownload} disabled={exporting} className="btn-intake bg-primary text-primary-foreground flex-1 gap-2 shadow-md">
-            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} הורדת דוח מעוצב
-          </Button>
+          <DocumentActions generate={handleDownload} disabled={exporting} />
           <Button onClick={() => { setResponses({}); setName(""); setPage(0); setStage("intro"); window.scrollTo({ top: 0 }); }}
             className="btn-intake bg-secondary text-secondary-foreground flex-1 gap-2">
             <RotateCcw className="w-4 h-4" /> מילוי מחדש

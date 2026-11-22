@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { printDocument, type DocumentOutputOptions } from "@/lib/print-document";
 import html2canvas from "html2canvas";
 import { IntakeSession, SECTION_LABELS, QOL_SUBDOMAIN_LABELS, LC_SUBDOMAIN_LABELS } from "@/lib/types";
 import { allQuestionnaireItems } from "@/data/questionnaires";
@@ -505,7 +506,11 @@ function buildPersonalPlanHTML(session: IntakeSession, planData: PersonalPlanDat
   return html;
 }
 
-export async function renderHTMLToPDF(html: string, filename: string, options?: { grayscale?: boolean }) {
+export async function renderHTMLToPDF(html: string, filename: string, options?: DocumentOutputOptions & { grayscale?: boolean }) {
+  if (options?.printWindow) {
+    await printDocument([html], filename, options.printWindow, false);
+    return;
+  }
   const grayscale = options?.grayscale === true;
   const container = document.createElement("div");
   container.style.position = "fixed";
@@ -595,7 +600,13 @@ export async function renderHTMLToPDF(html: string, filename: string, options?: 
       }
     }
 
-    pdf.save(filename);
+    if (options?.targetWindow && !options.targetWindow.closed) {
+      const url = URL.createObjectURL(pdf.output("blob"));
+      options.targetWindow.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } else {
+      pdf.save(filename);
+    }
   } finally {
     document.body.removeChild(container);
   }
@@ -608,8 +619,12 @@ export async function renderHTMLToPDF(html: string, filename: string, options?: 
 export async function renderPagedHTMLToPDF(
   pages: string[],
   filename: string,
-  opts?: { targetWindow?: Window | null; compact?: boolean },
+  opts?: DocumentOutputOptions,
 ) {
+  if (opts?.printWindow) {
+    await printDocument(pages, filename, opts.printWindow);
+    return;
+  }
   const compact = !!opts?.compact;
   const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   const pw = pdf.internal.pageSize.getWidth();

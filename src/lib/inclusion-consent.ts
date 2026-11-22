@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { renderPagedHTMLToPDF } from "@/lib/pdf-export";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import moeState from "@/assets/moe-state.png";
 import moeDistrict from "@/assets/moe-district.png";
 import { ACADEMIC_YEAR } from "@/lib/short-day";
@@ -112,7 +113,7 @@ const sigBox = (label: string, name: string, phone: string, img: string, date?: 
     <p style="font-size:10.5px;color:#666;margin:5px 0 0 0;">תאריך: ${esc(heDate(date))}</p>
   </div>`;
 
-export async function generateInclusionConsentPDF(r: InclusionConsent, opts?: { targetWindow?: Window | null; compact?: boolean }) {
+export async function generateInclusionConsentPDF(r: InclusionConsent, opts?: DocumentOutputOptions) {
   const [moeSrc, districtSrc] = await Promise.all([toDataUrl(moeState), toDataUrl(moeDistrict)]);
 
   const header = `

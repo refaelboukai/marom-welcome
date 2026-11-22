@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import DocumentActions from "@/components/DocumentActions";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import LikertScale from "@/components/LikertScale";
 import { renderHTMLToPDF } from "@/lib/pdf-export";
 import logo from "@/assets/logo.jpeg";
@@ -25,7 +27,7 @@ const StaffSelfAssessment = () => {
   const pageItems = STAFF_SELF_ITEMS.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
   const pageDone = pageItems.every((i) => typeof responses[i.id] === "number");
 
-  const handleDownload = async () => {
+  const handleDownload = async (options: DocumentOutputOptions) => {
     setExporting(true);
     try {
       const cards = results.domains
@@ -69,7 +71,7 @@ const StaffSelfAssessment = () => {
         </div>
       </div>`;
 
-      await renderHTMLToPDF(html, `תמונת_מצב_אישית${name ? "_" + name : ""}.pdf`);
+      await renderHTMLToPDF(html, `תמונת_מצב_אישית${name ? "_" + name : ""}.pdf`, options);
     } finally {
       setExporting(false);
     }
@@ -233,9 +235,7 @@ const StaffSelfAssessment = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 mt-6">
-          <button onClick={handleDownload} disabled={exporting} className="btn-intake bg-primary text-primary-foreground flex-1 gap-2 shadow-md">
-            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} הורדת דוח מעוצב
-          </button>
+          <DocumentActions generate={handleDownload} disabled={exporting} />
           <button onClick={() => { setResponses({}); setPage(0); setStage("intro"); window.scrollTo({ top: 0 }); }}
             className="btn-intake bg-secondary text-secondary-foreground flex-1 gap-2">
             <RotateCcw className="w-4 h-4" /> מילוי מחדש

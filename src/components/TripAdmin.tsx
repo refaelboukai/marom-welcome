@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DocumentActions from "@/components/DocumentActions";
 import { ArrowRight, Copy, Download, Eye, FileText, Loader2, MapPin, MessageCircle, Pencil, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { copyText, labeledLink } from "@/lib/clipboard";
@@ -88,7 +89,7 @@ const TripAdmin = () => {
                 </button>
                 <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${statusCls[r.status]}`}>{TRIP_STATUS[r.status]}</span>
                 <button onClick={() => setOpenRow(open ? null : r.id)} className="p-2 rounded-xl hover:bg-muted" title="צפייה"><Eye className="w-4 h-4" /></button>
-                <button onClick={() => generateTripPDF(r.data, r.trip)} className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1"><Download className="w-3.5 h-3.5" /> PDF</button>
+                <DocumentActions generate={(opts) => generateTripPDF(r.data, r.trip, opts)} />
                 <button onClick={async () => { if (confirm("למחוק?")) { await deleteTrip(r.id); load(); } }} className="p-2 rounded-xl text-destructive hover:bg-destructive/10"><Trash2 className="w-4 h-4" /></button>
               </div>
               {open && r.data && (
@@ -214,7 +215,7 @@ const TripAdmin = () => {
             <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${statusCls[r.status] || statusCls.sent}`}>{TRIP_STATUS[r.status] || r.status}</span>
             <div className="flex gap-1.5">
               {r.parent_phone && r.status !== "submitted" && <button onClick={() => send(r)} className="p-2 rounded-xl text-primary hover:bg-primary/10" title="וואטסאפ"><MessageCircle className="w-4 h-4" /></button>}
-              {r.status === "submitted" && <button onClick={() => generateTripPDF(r.data, r.trip)} className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1"><Download className="w-3.5 h-3.5" /> PDF</button>}
+              {r.status === "submitted" && <DocumentActions generate={(opts) => generateTripPDF(r.data, r.trip, opts)} />}
               <button onClick={async () => { if (confirm("למחוק?")) { await deleteTrip(r.id); load(); } }} className="p-2 rounded-xl text-destructive hover:bg-destructive/10"><Trash2 className="w-4 h-4" /></button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { renderPagedHTMLToPDF } from "@/lib/pdf-export";
+import type { DocumentOutputOptions } from "@/lib/print-document";
 import { APP_URL } from "@/lib/app-url";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import logo from "@/assets/logo.jpeg";
@@ -100,7 +101,7 @@ const sig = (n?: string, id?: string, s?: string) => `<div style="flex:1;border:
   ${s?.startsWith("data:") ? `<img src="${s}" style="width:100%;height:55px;object-fit:contain;"/>` : `<div style="height:55px;"></div>`}
   <p style="font-size:11.5px;margin:4px 0 0;border-top:1px solid #aaa;padding-top:3px;">${esc(n) || "—"} · ת.ז. ${esc(id) || "—"}</p></div>`;
 
-export async function generateExitPDF(d: ExitData) {
+export async function generateExitPDF(d: ExitData, opts?: DocumentOutputOptions) {
   const lg = await toDataUrl(logo);
   const way = d.mode_a_way === "walk" ? "ילך הביתה ברגל" : d.mode_a_way === "public" ? "ייסע לבדו בתחבורה ציבורית" : "";
   const aText = way ? MODE_TEXT.a.replace("ייסע לבדו בתחבורה ציבורית / ילך הביתה ברגל", way) : MODE_TEXT.a;
@@ -122,5 +123,5 @@ export async function generateExitPDF(d: ExitData) {
     </div>
     <p style="font-size:10.5px;color:#555;margin-top:10px;">• למען הסר ספק, מדובר אך ורק באימות חתימה ולא בייעוץ משפטי כזה או אחר.</p>
   </div>`;
-  await renderPagedHTMLToPDF([html], `אישור-יציאה-עצמאית-${d.student_name || "תלמיד"}.pdf`);
+  await renderPagedHTMLToPDF([html], `אישור-יציאה-עצמאית-${d.student_name || "תלמיד"}.pdf`, opts);
 }

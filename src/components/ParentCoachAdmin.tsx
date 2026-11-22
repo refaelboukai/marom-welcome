@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { renderToStaticMarkup } from "react-dom/server";
+import DocumentActions from "@/components/DocumentActions";
+import { renderHTMLToPDF } from "@/lib/pdf-export";
 import { AlertTriangle, ArrowRight, Folder, Loader2, Plus, Power, Trash2, Archive, Sparkles, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -102,6 +105,12 @@ const ParentCoachAdmin = () => {
       {top}
       <button onClick={() => setConv(null)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary"><ArrowRight className="w-4 h-4" /> חזרה לתיקייה של {folder.name}</button>
       <h3 className="font-heading font-bold">{conv.title} <span className="text-xs text-muted-foreground font-normal">· {fmt(conv.created_at)}</span></h3>
+      <DocumentActions disabled={msgs.length === 0} generate={(opts) => renderHTMLToPDF(renderToStaticMarkup(
+        <article dir="rtl"><h1>שיחת תרגול — {folder.name}</h1><h2>{conv.title}</h2><p>{fmt(conv.created_at)} · {folder.child_name}</p>
+          {msgs.map((m, i) => <section data-section key={i}><h3>{m.role === "user" ? folder.name : "תשובת הכלי"} · {fmt(m.created_at)}</h3><ReactMarkdown>{m.content}</ReactMarkdown></section>)}
+          {conv.feedback && <section data-section><h2>משוב מסכם</h2><ReactMarkdown>{conv.feedback}</ReactMarkdown></section>}
+        </article>
+      ), `שיחת-תרגול-${folder.name}.pdf`, opts)} />
       {conv.safety_flag && <p className="text-sm text-destructive flex items-center gap-1"><AlertTriangle className="w-4 h-4" /> סומן אוטומטית: הופיעו מילים הקשורות לסכנה או אלימות. הסימון אינו מבטיח שמישהו טיפל בכך.</p>}
       <div className="space-y-2">
         {msgs.map((m, i) => (
@@ -142,7 +151,10 @@ const ParentCoachAdmin = () => {
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-heading font-bold text-sm flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-primary" /> תובנות, דפוסים ותמות</span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {ins?.id === folder.id && <DocumentActions generate={(opts) => renderHTMLToPDF(renderToStaticMarkup(
+                <article dir="rtl"><h1>תובנות, דפוסים ותמות — {folder.name}</h1><p>מתוך שיחות תרגול בלבד; אינו אבחון.</p><ReactMarkdown>{ins.text}</ReactMarkdown></article>
+              ), `תובנות-${folder.name}.pdf`, opts)} />}
               {ins?.id === folder.id && <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(ins.text); toast.success("הועתק"); }}><Copy /> העתקה</Button>}
               <Button size="sm" disabled={insLoading || list.length === 0} onClick={() => runInsights(folder.id)}>
                 {insLoading ? <><Loader2 className="animate-spin" /> מנתח את התרגולים…</> : ins?.id === folder.id ? "ניתוח מחדש" : "הפקת תובנות"}

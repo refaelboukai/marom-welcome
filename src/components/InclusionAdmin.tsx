@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DocumentActions from "@/components/DocumentActions";
 import { Download, Loader2, MessageCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
   InclusionConsent, RETURN_DESTINATIONS,
@@ -74,13 +75,6 @@ const InclusionAdmin = () => {
     await deleteInclusionInvite(inv.id);
     setBusyId(null);
     load();
-  };
-
-  const pdf = async (r: InclusionConsent) => {
-    setBusyId(r.id);
-    try { await generateInclusionConsentPDF(r, { compact: true }); }
-    catch (e) { console.error("inclusion pdf failed", e); }
-    finally { setBusyId(null); }
   };
 
   const remove = async (r: InclusionConsent) => {
@@ -179,10 +173,7 @@ const InclusionAdmin = () => {
                 </p>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => pdf(r)} disabled={busyId === r.id}
-                  className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1.5 disabled:opacity-60">
-                  {busyId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} PDF
-                </button>
+                <DocumentActions disabled={busyId === r.id} generate={(opts) => generateInclusionConsentPDF(r, opts)} />
                 <button onClick={() => remove(r)} disabled={busyId === r.id}
                   className="p-2 rounded-xl text-destructive hover:bg-destructive/10" title="מחיקה">
                   <Trash2 className="w-4 h-4" />
