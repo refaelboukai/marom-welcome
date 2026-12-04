@@ -9,3 +9,6 @@
 - Public observer QoL forms accept a freely entered student name and keep answers in memory only; never load a student roster on these public links to avoid disclosing student identities.
 - Parent coach chat data is reachable only through the parent-coach edge function (tables have RLS with no client policies); name-only entry issues a unique participant token and must never look up another participant's history by name.
 - Validate parent coach entry with the function-local login-input module so code-free entry and required names can be tested without exposing chat data.
+- Bulk narrative uploads never send a whole file in one request: workbooks with a student column are grouped per student on the device (contact-detail sheets excluded, ID/phone numbers stripped) and summarised a few students per call; free text is split into parts. One oversized request times out.
+- Placement review (updated class picture and move/swap suggestions) only proposes; a class change is saved solely on the admin's per-suggestion approval, so student placements never change unattended.
+- New model calls in edge functions go through supabase/functions/_shared/gateway-json.ts (gateway SDK, streamed to the end, strict JSON schema) so errors and output shape are handled in one place.

@@ -7,7 +7,31 @@ import { aggregateClass, buildStudentProfile, computeClassSnapshot } from "@/lib
 import { ArrowRight, Loader2, Sparkles, CheckCircle, AlertTriangle, User, Target, GitCompare, Users, TrendingUp, TrendingDown, FileText, Upload, FileUp, X, Wand2, MessageCircle, Send } from "lucide-react";
 import { getTeacherProfiles, TeacherProfilesMap } from "@/lib/supabase-storage";
 import { Button } from "@/components/ui/button";
-import { extractNarrativeSpreadsheet, isNarrativeSpreadsheet, NARRATIVE_FILE_ACCEPT } from "@/lib/narrative-spreadsheet";
+import { extractNarrativeSpreadsheet, isNarrativeSpreadsheet, NARRATIVE_FILE_ACCEPT, groupSpreadsheetByStudent, chunkNarrativeText, StudentMaterial } from "@/lib/narrative-spreadsheet";
+
+type BulkRow = { studentId: string; studentName: string; found: boolean; summary: string; selected: boolean };
+interface ReviewMove { kind: "move" | "swap"; studentId: string; toClassKey: string; swapWithStudentId: string; rationale: string; priority: "high" | "medium" | "low"; }
+interface ReviewResult {
+  overview: string;
+  classes: Array<{ classKey: string; picture: string; strengths: string[]; concerns: string[] }>;
+  moves: ReviewMove[];
+  flags: string[];
+}
+const PRIORITY_LABEL: Record<string, string> = { high: "עדיפות גבוהה", medium: "עדיפות בינונית", low: "עדיפות נמוכה" };
+
+/** Run tasks a few at a time, keeping results in order. */
+async function runLimited<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>, onDone: () => void): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await task(items[i]);
+      onDone();
+    }
+  }));
+  return out;
+}
 
 interface Suggestion {
   recommendedClassKey?: string;
@@ -64,7 +88,16 @@ const PlacementEngine = () => {
   const bulkFileRef = useRef<HTMLInputElement>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkError, setBulkError] = useState("");
-  const [bulkResults, setBulkResults] = useState<Array<{ studentId: string; studentName: string; found: boolean; summary: string; selected: boolean }> | null>(null);
+  const [bulkResults, setBulkResults] = useState<BulkRow[] | null>(null);
+  const [bulkProgress, setBulkProgress] = useState("");
+  const [bulkNotes, setBulkNotes] = useState<string[]>([]);
+
+  // Updated picture + re-placement suggestions
+  const [review, setReview] = useState<ReviewResult | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [moveState, setMoveState] = useState<Record<number, "saving" | "done" | "dismissed">>({});
+  const reviewRef = useRef<HTMLDivElement>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkSavedCount, setBulkSavedCount] = useState(0);
 
@@ -206,6 +239,7 @@ const PlacementEngine = () => {
     setBulkError("");
     setBulkResults(null);
     setBulkSavedCount(0);
+    setBulkNotes([]);
     if (file.size > 20 * 1024 * 1024) {
       setBulkError("קובץ גדול מ-20MB");
       e.target.value = "";
@@ -213,43 +247,99 @@ const PlacementEngine = () => {
     }
     setBulkLoading(true);
     try {
-      // 1) Extract text from file
-      let extracted = "";
-      if (isNarrativeSpreadsheet(file.name)) {
-        extracted = extractNarrativeSpreadsheet(await file.arrayBuffer());
-      } else if (file.type.startsWith("text/") || /\.txt$/i.test(file.name) || /\.csv$/i.test(file.name)) {
-        extracted = await file.text();
-      } else {
-        const base64: string = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(((reader.result as string) || "").split(",")[1] || "");
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        const { data, error } = await supabase.functions.invoke("extract-document-text", {
-          body: { filename: file.name, mimeType: file.type || "application/octet-stream", base64 },
-        });
-        if (error) throw error;
-        if ((data as any)?.error) throw new Error((data as any).error);
-        extracted = (data as any)?.text || "";
-      }
-      if (!extracted.trim()) throw new Error("לא ניתן לחלץ טקסט מהקובץ");
-
-      // 2) Split by student
       const studentList = sessions
         .filter((s) => s.status !== "archived")
         .map((s) => ({ id: s.id, name: s.studentName }));
-      const { data: splitData, error: splitErr } = await supabase.functions.invoke("split-narratives", {
-        body: { text: extracted, students: studentList },
-      });
-      if (splitErr) throw splitErr;
-      if ((splitData as any)?.error) throw new Error((splitData as any).error);
-      const results = (((splitData as any)?.results) || []) as Array<{ studentId: string; studentName: string; found: boolean; summary: string }>;
-      setBulkResults(results.map((r) => ({ ...r, selected: !!r.found && !!r.summary?.trim() })));
+      const invoke = async (body: Record<string, unknown>) => {
+        const { data, error } = await supabase.functions.invoke("split-narratives", { body });
+        if (error) throw error;
+        if ((data as any)?.error) throw new Error((data as any).error);
+        return (((data as any)?.results) || []) as Array<{ studentId: string; studentName: string; found: boolean; summary: string }>;
+      };
+      const notes: string[] = [];
+      let found = new Map<string, string>();
+
+      // Excel with a student column: gather each student's rows on this device, then summarise a few students at a time.
+      let grouped: ReturnType<typeof groupSpreadsheetByStudent> | null = null;
+      let buffer: ArrayBuffer | null = null;
+      if (isNarrativeSpreadsheet(file.name)) {
+        setBulkProgress("קורא את הקובץ…");
+        buffer = await file.arrayBuffer();
+        grouped = groupSpreadsheetByStudent(buffer, studentList);
+      }
+      if (grouped?.hasStudentColumn) {
+        if (!grouped.students.length) throw new Error("לא נמצאו בקובץ שורות על תלמידים שמופיעים במערכת.");
+        const batches: StudentMaterial[][] = [];
+        for (let i = 0; i < grouped.students.length; i += 3) batches.push(grouped.students.slice(i, i + 3));
+        const total = grouped.students.length;
+        let done = 0, failed = 0;
+        setBulkProgress(`מסכם 0 מתוך ${total} תלמידים…`);
+        await runLimited(batches, 3, async (batch) => {
+          try {
+            const res = await invoke({ materials: batch.map(({ studentId, studentName, material }) => ({ studentId, studentName, material })) });
+            res.forEach((r) => { if (r.summary?.trim()) found.set(r.studentId, r.summary.trim()); });
+          } catch (err) {
+            console.error("summary batch failed", err);
+            failed += batch.length;
+          }
+          done += batch.length;
+        }, () => setBulkProgress(`מסכם ${Math.min(done, total)} מתוך ${total} תלמידים…`));
+        if (!found.size) throw new Error("הסיכום נכשל. נסו שוב בעוד מספר דקות.");
+        if (failed) notes.push(`${failed} תלמידים לא סוכמו בגלל תקלה זמנית — אפשר להעלות שוב את הקובץ כדי להשלים.`);
+        if (grouped.unmatchedNames.length) notes.push(`שמות בקובץ שלא נמצאו ברשימת התלמידים הפעילים: ${grouped.unmatchedNames.join(", ")}.`);
+      } else {
+        // Free text: extract, then split in parts so a long document never fails in one piece.
+        let extracted = "";
+        if (buffer) {
+          extracted = extractNarrativeSpreadsheet(buffer);
+        } else if (file.type.startsWith("text/") || /\.txt$/i.test(file.name) || /\.csv$/i.test(file.name)) {
+          extracted = await file.text();
+        } else {
+          setBulkProgress("קורא את הקובץ…");
+          const base64: string = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(((reader.result as string) || "").split(",")[1] || "");
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const { data, error } = await supabase.functions.invoke("extract-document-text", {
+            body: { filename: file.name, mimeType: file.type || "application/octet-stream", base64 },
+          });
+          if (error) throw error;
+          if ((data as any)?.error) throw new Error((data as any).error);
+          extracted = (data as any)?.text || "";
+        }
+        if (!extracted.trim()) throw new Error("לא ניתן לחלץ טקסט מהקובץ");
+        const parts = chunkNarrativeText(extracted);
+        if (parts.length > 40) throw new Error("הקובץ ארוך מדי לעיבוד כטקסט חופשי. באקסל, ודאו שיש עמודה בשם \"תלמיד/ה\" בכל גיליון.");
+        let done = 0, failed = 0;
+        setBulkProgress(`מעבד חלק 0 מתוך ${parts.length}…`);
+        await runLimited(parts, 2, async (part) => {
+          try {
+            const res = await invoke({ text: part, students: studentList });
+            res.forEach((r) => {
+              if (!r.found || !r.summary?.trim()) return;
+              found.set(r.studentId, [found.get(r.studentId), r.summary.trim()].filter(Boolean).join("\n\n"));
+            });
+          } catch (err) {
+            console.error("split part failed", err);
+            failed++;
+          }
+          done++;
+        }, () => setBulkProgress(`מעבד חלק ${done} מתוך ${parts.length}…`));
+        if (failed === parts.length) throw new Error("עיבוד הקובץ נכשל. נסו שוב בעוד מספר דקות.");
+        if (failed) notes.push(`${failed} מתוך ${parts.length} חלקי הקובץ לא עובדו בגלל תקלה זמנית.`);
+      }
+      setBulkNotes(notes);
+      setBulkResults(studentList.map((st) => {
+        const summary = found.get(st.id) || "";
+        return { studentId: st.id, studentName: st.name, found: !!summary, summary, selected: !!summary };
+      }).sort((x, y) => Number(y.found) - Number(x.found)));
     } catch (err: any) {
       setBulkError(err?.message || "שגיאה בעיבוד הקובץ");
     } finally {
       setBulkLoading(false);
+      setBulkProgress("");
       if (bulkFileRef.current) bulkFileRef.current.value = "";
     }
   };
@@ -271,6 +361,77 @@ const PlacementEngine = () => {
     setSessions(fresh);
     setBulkSavedCount(count);
     setBulkSaving(false);
+    if (count > 0) runReview(fresh);
+  };
+
+  const runReview = async (source: IntakeSession[] = sessions) => {
+    setReviewLoading(true);
+    setReviewError("");
+    setReview(null);
+    setMoveState({});
+    setTimeout(() => reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    try {
+      const classes = Object.entries(classGroups).map(([key, label]) => {
+        const members = source.filter((s) => s.classGroup === key && s.status !== "archived");
+        return {
+          key, label,
+          teacher: teachers[key]?.name || undefined,
+          teacherBio: teachers[key]?.bio || undefined,
+          teacherNotes: teachers[key]?.notes || undefined,
+          teacherGrades: teachers[key]?.grades || [],
+          teacherMetrics: (teachers[key] as any)?.metrics || undefined,
+          students: members.map((m) => {
+            const p = buildStudentProfile(m);
+            return {
+              id: p.id, name: p.name, grade: p.grade, gender: p.gender,
+              scores: p.scores, riskFlags: p.riskFlags.slice(0, 5),
+              conductMetrics: p.conductMetrics, sensorySensitivity: p.sensorySensitivity,
+              relationships: p.relationships,
+              narrativeSummary: (p.narrativeSummary || "").slice(0, 1200),
+            };
+          }),
+        };
+      }).filter((c) => c.students.length > 0);
+      if (classes.length < 2) throw new Error("נדרשות לפחות שתי כיתות עם תלמידים כדי להציע חילופים.");
+      const { data, error } = await supabase.functions.invoke("placement-review", { body: { classes } });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).error);
+      const res = data as ReviewResult;
+      const byId = new Map(source.map((s) => [s.id, s]));
+      // Keep only suggestions that point at real students and real classes, and actually change something.
+      res.moves = (res.moves || []).filter((m) => {
+        const st = byId.get(m.studentId);
+        if (!st || !classGroups[m.toClassKey] || st.classGroup === m.toClassKey) return false;
+        if (m.kind === "swap") {
+          const other = byId.get(m.swapWithStudentId);
+          if (!other || other.classGroup !== m.toClassKey) return false;
+        }
+        return true;
+      });
+      setReview(res);
+    } catch (e: any) {
+      setReviewError(e?.message || "שגיאה בהפקת התמונה העדכנית");
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  const approveMove = async (index: number) => {
+    const m = review?.moves[index];
+    if (!m) return;
+    const st = sessions.find((s) => s.id === m.studentId);
+    if (!st) return;
+    setMoveState((prev) => ({ ...prev, [index]: "saving" }));
+    try {
+      const fromKey = st.classGroup;
+      await updateSessionDB(m.studentId, { classGroup: m.toClassKey } as any);
+      if (m.kind === "swap" && fromKey) await updateSessionDB(m.swapWithStudentId, { classGroup: fromKey } as any);
+      setSessions(await getSessionsDB());
+      setMoveState((prev) => ({ ...prev, [index]: "done" }));
+    } catch (e: any) {
+      setReviewError(e?.message || "השינוי לא נשמר");
+      setMoveState((prev) => { const n = { ...prev }; delete n[index]; return n; });
+    }
   };
 
   const canRun = mode === "all" || (mode === "single" && !!targetClass) || (mode === "compare" && compareClasses.length === 2);
@@ -447,13 +608,13 @@ const PlacementEngine = () => {
               העלאת קובץ סיכומים לכל התלמידים
             </h3>
             {bulkResults && (
-              <button onClick={() => { setBulkResults(null); setBulkSavedCount(0); setBulkError(""); }} className="text-[11px] text-muted-foreground hover:text-destructive flex items-center gap-1">
+              <button onClick={() => { setBulkResults(null); setBulkSavedCount(0); setBulkError(""); setBulkNotes([]); }} className="text-[11px] text-muted-foreground hover:text-destructive flex items-center gap-1">
                 <X className="w-3 h-3" /> נקה
               </button>
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mb-2">
-            העלה קובץ אחד (Excel / PDF / Word / TXT / CSV) שמכיל תיאורים על תלמידים לפי שם. הסיכומים שזוהו יוצגו לבדיקה לפני השמירה.
+            העלה קובץ אחד (Excel / PDF / Word / TXT / CSV) שמכיל תיאורים על תלמידים לפי שם — כולל קובץ "ייצוא מלא" גדול. הסיכומים יוצגו לבדיקה לפני השמירה, ולאחר השמירה תופק תמונה עדכנית עם הצעות לחילופים.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -470,7 +631,7 @@ const PlacementEngine = () => {
               className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1.5 disabled:opacity-50"
             >
               {bulkLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-              {bulkLoading ? "מעבד קובץ..." : "בחירת קובץ"}
+              {bulkLoading ? (bulkProgress || "מעבד קובץ...") : "בחירת קובץ"}
             </Button>
             {bulkResults && (
               <span className="text-[11px] text-muted-foreground">
@@ -479,6 +640,7 @@ const PlacementEngine = () => {
             )}
           </div>
           {bulkError && <div className="text-[11px] text-destructive mt-2">{bulkError}</div>}
+          {bulkNotes.map((n) => <div key={n} className="text-[11px] text-warning mt-2">{n}</div>)}
 
           {bulkResults && (
             <div className="mt-3 space-y-2">
@@ -533,6 +695,93 @@ const PlacementEngine = () => {
                   </span>
                 )}
               </div>
+            </div>
+          )}
+        </div>
+
+        {/* Updated picture + re-placement suggestions */}
+        <div ref={reviewRef} className="intake-card border-primary/20 scroll-mt-20">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h3 className="font-heading font-bold text-sm flex items-center gap-2">
+                <GitCompare className="w-4 h-4 text-primary" />
+                תמונה עדכנית והצעות לחילופים
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                בחינה מחדש של החלוקה הקיימת לפי הסיכומים העדכניים: מצב כל כיתה והצעות להעברה או להחלפה. שום שינוי לא נשמר בלי אישור שלך.
+              </p>
+            </div>
+            <button onClick={() => runReview()} disabled={reviewLoading}
+              className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1.5 disabled:opacity-50">
+              {reviewLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              {reviewLoading ? "בוחן את החלוקה… (עד כ־2 דקות)" : review ? "בחינה מחדש" : "הפקת תמונה עדכנית והצעות"}
+            </button>
+          </div>
+          {reviewError && <div className="text-[11px] text-destructive mt-2">{reviewError}</div>}
+          {review && (
+            <div className="mt-3 space-y-3">
+              {review.overview && <p className="text-xs leading-relaxed bg-muted/30 rounded-xl p-3">{review.overview}</p>}
+
+              <div>
+                <p className="text-xs font-bold mb-1.5">הצעות לשיבוץ מחדש ({review.moves.length})</p>
+                {review.moves.length === 0 && <p className="text-[11px] text-muted-foreground">לא נמצאו חילופים שיש בהם תועלת ברורה כרגע.</p>}
+                <div className="space-y-2">
+                  {review.moves.map((m, i) => {
+                    const st = sessions.find((s) => s.id === m.studentId);
+                    const other = m.kind === "swap" ? sessions.find((s) => s.id === m.swapWithStudentId) : undefined;
+                    const state = moveState[i];
+                    if (!st || state === "dismissed") return null;
+                    return (
+                      <div key={i} className={`rounded-xl border p-2.5 ${state === "done" ? "border-success/30 bg-success/5" : "border-border"}`}>
+                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                          <p className="text-sm font-medium">
+                            {m.kind === "swap" && other
+                              ? <>החלפה: {st.studentName.trim()} ⇄ {other.studentName.trim()}</>
+                              : <>העברה: {st.studentName.trim()} ← {classGroups[m.toClassKey]}</>}
+                          </p>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded ${m.priority === "high" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}>{PRIORITY_LABEL[m.priority]}</span>
+                        </div>
+                        <p className="text-[11px] text-foreground/80 leading-relaxed mt-1">{m.rationale}</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          {state === "done" ? (
+                            <span className="text-[11px] text-success flex items-center gap-1"><CheckCircle className="w-3 h-3" /> השינוי נשמר</span>
+                          ) : (
+                            <>
+                              <button onClick={() => approveMove(i)} disabled={state === "saving"}
+                                className="btn-intake bg-primary text-primary-foreground text-[11px] flex items-center gap-1 disabled:opacity-50">
+                                {state === "saving" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3 h-3" />} אישור השינוי
+                              </button>
+                              <button onClick={() => setMoveState((prev) => ({ ...prev, [i]: "dismissed" }))} disabled={state === "saving"}
+                                className="text-[11px] text-muted-foreground hover:text-destructive">דחייה</button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold mb-1.5">מצב הכיתות היום</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {review.classes.filter((c) => classGroups[c.classKey]).map((c) => (
+                    <div key={c.classKey} className="rounded-xl border border-border p-3 bg-muted/10">
+                      <p className="text-sm font-bold mb-1">{classGroups[c.classKey]}</p>
+                      <p className="text-[11px] leading-relaxed text-foreground/85">{c.picture}</p>
+                      {c.strengths.map((t) => <p key={t} className="text-[10.5px] text-success flex items-start gap-1 mt-1"><TrendingUp className="w-3 h-3 mt-0.5 shrink-0" /> {t}</p>)}
+                      {c.concerns.map((t) => <p key={t} className="text-[10.5px] text-warning flex items-start gap-1 mt-1"><AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" /> {t}</p>)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {review.flags.length > 0 && (
+                <div className="rounded-xl border border-warning/30 bg-warning/5 p-2.5">
+                  <p className="text-xs font-bold mb-1">לתשומת לב</p>
+                  {review.flags.map((f) => <p key={f} className="text-[11px] leading-relaxed">• {f}</p>)}
+                </div>
+              )}
             </div>
           )}
         </div>

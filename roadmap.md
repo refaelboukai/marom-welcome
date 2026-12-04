@@ -1,4 +1,5 @@
 # Tasks
+- [x] Fix large Excel upload in placement (per-student grouping, progress) and add updated class picture with move/swap suggestions approved one by one.
 - [x] Support Excel narrative uploads in placement; verify both formats, Hebrew text, and review before saving without altering student records.
 - [x] Add file download and document-only printing to digital forms; verify received trip approvals and other form outputs.
 - [x] Remove parent practice entry code and extra welcome screen; verify name entry, practice, and saved messages.
