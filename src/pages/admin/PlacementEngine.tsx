@@ -6,6 +6,8 @@ import { IntakeSession } from "@/lib/types";
 import { aggregateClass, buildStudentProfile, computeClassSnapshot } from "@/lib/class-aggregations";
 import { ArrowRight, Loader2, Sparkles, CheckCircle, AlertTriangle, User, Target, GitCompare, Users, TrendingUp, TrendingDown, FileText, Upload, FileUp, X, Wand2, MessageCircle, Send } from "lucide-react";
 import { getTeacherProfiles, TeacherProfilesMap } from "@/lib/supabase-storage";
+import { Button } from "@/components/ui/button";
+import { extractNarrativeSpreadsheet, isNarrativeSpreadsheet, NARRATIVE_FILE_ACCEPT } from "@/lib/narrative-spreadsheet";
 
 interface Suggestion {
   recommendedClassKey?: string;
@@ -167,7 +169,10 @@ const PlacementEngine = () => {
     }
     setNarrativeUploading(true);
     try {
-      if (file.type.startsWith("text/") || /\.txt$/i.test(file.name)) {
+      if (isNarrativeSpreadsheet(file.name)) {
+        const text = extractNarrativeSpreadsheet(await file.arrayBuffer());
+        setNarrative((prev) => (prev ? prev + "\n\n" : "") + text);
+      } else if (file.type.startsWith("text/") || /\.txt$/i.test(file.name)) {
         const txt = await file.text();
         setNarrative((prev) => (prev ? prev + "\n\n" : "") + txt);
       } else {
@@ -210,7 +215,9 @@ const PlacementEngine = () => {
     try {
       // 1) Extract text from file
       let extracted = "";
-      if (file.type.startsWith("text/") || /\.txt$/i.test(file.name) || /\.csv$/i.test(file.name)) {
+      if (isNarrativeSpreadsheet(file.name)) {
+        extracted = extractNarrativeSpreadsheet(await file.arrayBuffer());
+      } else if (file.type.startsWith("text/") || /\.txt$/i.test(file.name) || /\.csv$/i.test(file.name)) {
         extracted = await file.text();
       } else {
         const base64: string = await new Promise((resolve, reject) => {
@@ -446,24 +453,25 @@ const PlacementEngine = () => {
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mb-2">
-            העלה קובץ אחד (PDF / Word / TXT) שמכיל תיאורים על תלמידים לפי שם. המערכת תזהה את כל התלמידים ותשמור לכל אחד את הסיכום שלו.
+            העלה קובץ אחד (Excel / PDF / Word / TXT / CSV) שמכיל תיאורים על תלמידים לפי שם. הסיכומים שזוהו יוצגו לבדיקה לפני השמירה.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={bulkFileRef}
               type="file"
-              accept=".pdf,.doc,.docx,.txt,.csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv"
+              accept={NARRATIVE_FILE_ACCEPT}
+              aria-label="קובץ סיכומים לכל התלמידים"
               onChange={handleBulkFile}
               className="hidden"
             />
-            <button
+            <Button
               onClick={() => bulkFileRef.current?.click()}
               disabled={bulkLoading || bulkSaving}
               className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1.5 disabled:opacity-50"
             >
               {bulkLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
               {bulkLoading ? "מעבד קובץ..." : "בחירת קובץ"}
-            </button>
+            </Button>
             {bulkResults && (
               <span className="text-[11px] text-muted-foreground">
                 זוהו {bulkResults.filter((r) => r.found && r.summary?.trim()).length} מתוך {bulkResults.length} תלמידים
@@ -662,18 +670,19 @@ const PlacementEngine = () => {
                   <input
                     ref={narrativeFileRef}
                     type="file"
-                    accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                    accept={NARRATIVE_FILE_ACCEPT}
+                    aria-label="קובץ סיכום לתלמיד"
                     onChange={handleNarrativeFile}
                     className="hidden"
                   />
-                  <button
+                  <Button
                     onClick={() => narrativeFileRef.current?.click()}
                     disabled={narrativeUploading}
                     className="btn-intake bg-primary/10 text-primary text-xs flex items-center gap-1.5 hover:bg-primary/20 border border-primary/20"
                   >
                     {narrativeUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                    {narrativeUploading ? "מחלץ טקסט..." : "העלאת קובץ (PDF/Word/TXT)"}
-                  </button>
+                    {narrativeUploading ? "מחלץ טקסט..." : "העלאת קובץ (כולל אקסל)"}
+                  </Button>
                   {narrative && (
                     <button
                       onClick={() => { setNarrative(""); setNarrativeSaved(false); }}

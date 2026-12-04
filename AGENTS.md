@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Extract narrative Excel uploads locally with the shared spreadsheet reader before the existing student-summary review/save flow; preserve all sheets and row boundaries to retain student context.
+
 - Use shared DocumentActions and DocumentOutputOptions for digital-form exports; print the document HTML in an isolated window so navigation and administration controls never appear on paper.
 
 - Keep the staff quality-of-life domain definitions, questionnaire items, and result calculations together in the dedicated staff questionnaire data module so the form and PDF use the same domain mapping.
