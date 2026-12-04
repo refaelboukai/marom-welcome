@@ -7,6 +7,8 @@ import { aggregateClass, buildStudentProfile, computeClassSnapshot } from "@/lib
 import { ArrowRight, Loader2, Sparkles, CheckCircle, AlertTriangle, User, Target, GitCompare, Users, TrendingUp, TrendingDown, FileText, Upload, FileUp, X, Wand2, MessageCircle, Send } from "lucide-react";
 import { getTeacherProfiles, TeacherProfilesMap } from "@/lib/supabase-storage";
 import { Button } from "@/components/ui/button";
+import DocumentActions from "@/components/DocumentActions";
+import { generatePlacementReportPDF, PlacementReport, ReportOverall } from "@/lib/placement-report";
 import { extractNarrativeSpreadsheet, isNarrativeSpreadsheet, NARRATIVE_FILE_ACCEPT, groupSpreadsheetByStudent, chunkNarrativeText, StudentMaterial } from "@/lib/narrative-spreadsheet";
 
 type BulkRow = { studentId: string; studentName: string; found: boolean; summary: string; selected: boolean };
@@ -98,6 +100,10 @@ const PlacementEngine = () => {
   const [reviewError, setReviewError] = useState("");
   const [moveState, setMoveState] = useState<Record<number, "saving" | "done" | "dismissed">>({});
   const reviewRef = useRef<HTMLDivElement>(null);
+  // Full downloadable report
+  const [report, setReport] = useState<PlacementReport | null>(null);
+  const [reportProgress, setReportProgress] = useState("");
+  const [reportError, setReportError] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkSavedCount, setBulkSavedCount] = useState(0);
 
@@ -364,14 +370,7 @@ const PlacementEngine = () => {
     if (count > 0) runReview(fresh);
   };
 
-  const runReview = async (source: IntakeSession[] = sessions) => {
-    setReviewLoading(true);
-    setReviewError("");
-    setReview(null);
-    setMoveState({});
-    setTimeout(() => reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-    try {
-      const classes = Object.entries(classGroups).map(([key, label]) => {
+  const buildReviewPayload = (source: IntakeSession[]) => Object.entries(classGroups).map(([key, label]) => {
         const members = source.filter((s) => s.classGroup === key && s.status !== "archived");
         return {
           key, label,
@@ -391,7 +390,64 @@ const PlacementEngine = () => {
             };
           }),
         };
-      }).filter((c) => c.students.length > 0);
+  }).filter((c) => c.students.length > 0);
+
+  const runReport = async () => {
+    setReportError("");
+    setReport(null);
+    try {
+      const payload = buildReviewPayload(sessions).map((c) => {
+        const agg = classAggregates.find((a) => a.key === c.key);
+        return { ...c, classAverages: agg?.aggregate.avgScores, qualityOfLifeAverages: agg?.aggregate.avgQol, learningAverages: agg?.aggregate.avgLearning };
+      });
+      if (payload.length === 0) throw new Error("אין עדיין תלמידים משובצים לכיתות.");
+      let done = 0;
+      const total = payload.length + 2;
+      setReportProgress(`מנתח את הנתונים… 0 מתוך ${total}`);
+      const call = async (body: unknown) => {
+        const { data, error } = await supabase.functions.invoke("placement-report", { body });
+        if (error) throw error;
+        if ((data as any)?.error) throw new Error((data as any).error);
+        return data as any;
+      };
+      const tick = () => setReportProgress(`מנתח את הנתונים… ${++done} מתוך ${total}`);
+      // Whole-school calls carry shorter summaries so each request stays well within the time limit.
+      const brief = payload.map((c) => ({ ...c, students: c.students.map((st) => ({ ...st, narrativeSummary: st.narrativeSummary.slice(0, 600) })) }));
+      const [school, groups, perClass] = await Promise.all([
+        call({ part: "school", classes: brief }).then((d) => { tick(); return d; }),
+        call({ part: "groups", classes: brief }).then((d) => { tick(); return d; }),
+        runLimited(payload, 3, (c) => call({ part: "class", classes: [c] }), tick),
+      ]);
+      const overall: ReportOverall = {
+        overview: school.overview || "", schoolSocial: school.schoolSocial || [], schoolEmotional: school.schoolEmotional || [], schoolLearning: school.schoolLearning || [],
+        moves: school.moves || [], flags: school.flags || [],
+        groups: groups.groups || [], integrations: groups.integrations || [],
+        classes: perClass.map((r, i) => ({ classKey: payload[i].key, picture: r.picture || "", strengths: r.strengths || [], concerns: r.concerns || [], social: r.social || [], emotional: r.emotional || [], learning: r.learning || [] })),
+      };
+      setReport({
+        createdAt: new Date().toISOString(),
+        overall,
+        students: perClass.flatMap((r) => r.students || []),
+        classes: classAggregates.filter((c) => c.aggregate.studentCount > 0).map((c) => ({
+          key: c.key, label: c.label, teacher: teachers[c.key]?.name || undefined,
+          teacherGrades: teachers[c.key]?.grades || [], aggregate: c.aggregate, snapshot: c.snapshot,
+        })),
+      });
+    } catch (e: any) {
+      setReportError(e?.message || "הפקת הדוח נכשלה. נסו שוב.");
+    } finally {
+      setReportProgress("");
+    }
+  };
+
+  const runReview = async (source: IntakeSession[] = sessions) => {
+    setReviewLoading(true);
+    setReviewError("");
+    setReview(null);
+    setMoveState({});
+    setTimeout(() => reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    try {
+      const classes = buildReviewPayload(source);
       if (classes.length < 2) throw new Error("נדרשות לפחות שתי כיתות עם תלמידים כדי להציע חילופים.");
       const { data, error } = await supabase.functions.invoke("placement-review", { body: { classes } });
       if (error) throw error;
@@ -782,6 +838,34 @@ const PlacementEngine = () => {
                   {review.flags.map((f) => <p key={f} className="text-[11px] leading-relaxed">• {f}</p>)}
                 </div>
               )}
+            </div>
+          )}
+        </div>
+
+        {/* Full downloadable report */}
+        <div className="intake-card">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h3 className="font-heading font-bold text-sm flex items-center gap-2">
+                <FileText className="w-4 h-4 text-primary" />
+                דוח מקיף להורדה
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                מסמך מעוצב: מדדי השאלונים, מדדי כל כיתה, הצעות למעבר (כולל סימון כשאינו תואם שכבת גיל), הצעות חברתיות, רגשיות ולימודיות, קבוצות חברתיות ממוקדות ושילובים בפעילויות.
+              </p>
+            </div>
+            <button onClick={runReport} disabled={!!reportProgress}
+              className="btn-intake bg-primary text-primary-foreground text-xs flex items-center gap-1.5 disabled:opacity-50">
+              {reportProgress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              {reportProgress || (report ? "הפקה מחדש" : "הפקת דוח מקיף")}
+            </button>
+          </div>
+          {reportProgress && <p className="text-[11px] text-muted-foreground mt-2">ההפקה נמשכת כ־2–3 דקות. אפשר להשאיר את המסך פתוח.</p>}
+          {reportError && <div className="text-[11px] text-destructive mt-2">{reportError}</div>}
+          {report && !reportProgress && (
+            <div className="mt-3 flex items-center gap-3 flex-wrap rounded-xl bg-muted/30 p-3">
+              <span className="text-xs font-bold flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-primary" /> הדוח מוכן</span>
+              <DocumentActions generate={(options) => generatePlacementReportPDF(report, options)} />
             </div>
           )}
         </div>
