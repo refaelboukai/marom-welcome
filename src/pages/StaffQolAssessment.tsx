@@ -6,6 +6,7 @@ import LikertScale from "@/components/LikertScale";
 import { renderHTMLToPDF } from "@/lib/pdf-export";
 import logo from "@/assets/logo.jpeg";
 import { personalQolWording } from "@/lib/personal-qol";
+import { PERSONAL_QOL_ITEMS, PERSONAL_QOL_DOMAINS, computePersonalQolResults, usesPersonalQolProfile } from "@/data/personal-qol";
 import {
   STAFF_QOL_ITEMS as SELF_QOL_ITEMS,
   STAFF_QOL_DOMAINS as SELF_QOL_DOMAINS,
@@ -30,8 +31,10 @@ export interface SavedQolMode {
 }
 
 const StaffQolAssessment = ({ studentMode = false, savedMode }: { studentMode?: boolean; savedMode?: SavedQolMode }) => {
-  const STAFF_QOL_ITEMS = studentMode ? STAFF_STUDENT_QOL_ITEMS : savedMode ? SELF_QOL_ITEMS.map((item) => ({ ...item, text: personalQolWording(item.text, savedMode.name) })) : SELF_QOL_ITEMS;
-  const STAFF_QOL_DOMAINS = studentMode ? STAFF_STUDENT_QOL_DOMAINS : SELF_QOL_DOMAINS;
+  const personalMode = Boolean(savedMode && usesPersonalQolProfile(savedMode.submittedAt));
+  const STAFF_QOL_ITEMS = studentMode ? STAFF_STUDENT_QOL_ITEMS : savedMode ? (personalMode ? PERSONAL_QOL_ITEMS : SELF_QOL_ITEMS).map((item) => ({ ...item, text: personalQolWording(item.text, savedMode.name) })) : SELF_QOL_ITEMS;
+  const STAFF_QOL_DOMAINS = studentMode ? STAFF_STUDENT_QOL_DOMAINS : personalMode ? PERSONAL_QOL_DOMAINS : SELF_QOL_DOMAINS;
+  const reportScope = studentMode ? "הערכת צוות על תלמיד/ה לפי שמונת ממדי איכות החיים." : personalMode ? "דיווח עצמי לפי שמונת ממדי איכות החיים, בהקשר אישי, משפחתי, חברתי וזוגי." : "דיווח עצמי לפי שמונת ממדי איכות החיים, בניסוח מותאם לצוות.";
   const TOTAL_PAGES = Math.ceil(STAFF_QOL_ITEMS.length / ITEMS_PER_PAGE);
   const [stage, setStage] = useState<"intro" | "quiz" | "results">(savedMode ? savedMode.responses ? "results" : "quiz" : "intro");
   const [name, setName] = useState(savedMode?.name ?? "");
@@ -58,9 +61,9 @@ const StaffQolAssessment = ({ studentMode = false, savedMode }: { studentMode?: 
   };
 
   const results = useMemo(() => {
-    const computed = studentMode ? computeStaffStudentQolResults(responses) : computeStaffQolResults(responses);
+    const computed = studentMode ? computeStaffStudentQolResults(responses) : personalMode ? computePersonalQolResults(responses) : computeStaffQolResults(responses);
     return savedMode ? { ...computed, domains: computed.domains.map((domain) => ({ ...domain, topItems: domain.topItems.map((text) => personalQolWording(text, savedMode.name)), growthItems: domain.growthItems.map((text) => personalQolWording(text, savedMode.name)) })) } : computed;
-  }, [responses, studentMode, savedMode?.name]);
+  }, [responses, studentMode, personalMode, savedMode?.name]);
   const pageItems = STAFF_QOL_ITEMS.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
   const pageDone = pageItems.every((i) => typeof responses[i.id] === "number");
 
@@ -107,11 +110,11 @@ const StaffQolAssessment = ({ studentMode = false, savedMode }: { studentMode?: 
         ${studentMode ? `<p data-section style="font-size:12px;line-height:1.7;">הערכת צוות בלבד, לא דיווח עצמי של התלמיד/ה. מולאו ${results.answered} מתוך 32 היגדים במידע ידוע; היגדים ללא מידע אינם נכללים בציון. יש לשלב את קול התלמיד/ה לפני הסקת מסקנות.</p>` : ""}
         ${cards}
         <div data-section style="margin-top:14px;text-align:center;font-size:11px;color:#777;border-top:1px solid #dce8e2;padding-top:10px;">
-          ${studentMode ? "הערכת צוות על תלמיד/ה לפי שמונת ממדי איכות החיים." : "דיווח עצמי לפי שמונת ממדי איכות החיים, בניסוח מותאם לצוות."} אינו שאלון מדידה מתוקף ואינו אבחון. מרום — בית אקשטיין יבנה.
+          ${reportScope} אינו שאלון מדידה מתוקף ואינו אבחון. מרום — בית אקשטיין יבנה.
         </div>
       </div>`;
 
-      await renderHTMLToPDF(html, `איכות_חיים_${studentMode ? "תלמיד" : "צוות"}${name ? "_" + name.replace(/[\/<>:"|?*]/g, "_") : ""}${savedMode ? "_" + reportDate.toISOString().slice(0, 10) : ""}.pdf`, options);
+      await renderHTMLToPDF(html, `איכות_חיים_${studentMode ? "תלמיד" : personalMode ? "אישית" : "צוות"}${name ? "_" + name.replace(/[\/<>:"|?*]/g, "_") : ""}${savedMode ? "_" + reportDate.toISOString().slice(0, 10) : ""}.pdf`, options);
     } catch (error) {
       setDownloadError(true);
       throw error;
@@ -241,6 +244,7 @@ const StaffQolAssessment = ({ studentMode = false, savedMode }: { studentMode?: 
           </div>
           <h1 className="font-heading font-bold text-2xl">{studentMode ? `תמונת מצב — ${name}` : "תמונת המצב האישית שלך"}</h1>
           {savedMode && <p className="text-sm text-success mt-2">נשמר במערכת · {reportDate.toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })}</p>}
+          {savedMode && !personalMode && <p className="text-sm text-muted-foreground mt-2">מילוי קודם לפי הנוסח המקורי, שכלל גם את סביבת העבודה; אינו בר־השוואה ישירה לנוסח האישי החדש.</p>}
           <p className="text-sm text-muted-foreground mt-1">{name && !studentMode ? `${name} · ` : ""}{results.overall ? `ציון כולל ${results.overall.toFixed(2)} מתוך 5` : "אין מספיק מידע לחישוב ציון"}</p>
           {studentMode && <p className="text-sm text-muted-foreground mt-3 leading-relaxed">הערכת צוות לפי מידע ידוע ב־{results.answered} מתוך 32 היגדים. היגדים ללא מידע אינם נכללים בציון. זו אינה החוויה המדווחת של התלמיד/ה; לפני הסקת מסקנות חשוב לשלב גם את הקול האישי שלו/ה.</p>}
         </div>
@@ -303,7 +307,7 @@ const StaffQolAssessment = ({ studentMode = false, savedMode }: { studentMode?: 
         </div>
 
         <p className="text-[11px] text-muted-foreground text-center mt-5 leading-relaxed">
-          {studentMode ? "הערכת צוות לפי שמונת ממדי איכות החיים של Schalock ו־Verdugo, בניסוח מותאם לתלמידים." : "דיווח עצמי לפי שמונת ממדי איכות החיים של Schalock ו־Verdugo, בניסוח מותאם לצוות."} אינו שאלון מדידה מתוקף ואינו אבחון. {savedMode ? "המילוי נשמר לפי תאריך ואינו מחליף מילויים קודמים." : "התשובות אינן נשמרות במערכת."}
+          {reportScope} אינו שאלון מדידה מתוקף ואינו אבחון. {savedMode ? "המילוי נשמר לפי תאריך ואינו מחליף מילויים קודמים." : "התשובות אינן נשמרות במערכת."}
         </p>
 
         {!savedMode && <Button onClick={() => { if (studentMode && !name.trim()) { setNameError(true); document.getElementById("qol-name")?.focus(); return; } setName(name.trim()); setStage("quiz"); window.scrollTo({ top: 0 }); }} className="mt-4 mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">

@@ -26,7 +26,7 @@ export default function PersonalQolAssessment() {
     <div className="max-w-lg mx-auto">
       <img src={logo} alt="מרום" className="w-16 h-16 object-contain mx-auto mb-5" />
       <div className="flex items-center justify-center gap-2 mb-3"><HeartPulse className="text-primary w-6 h-6" /><h1 className="text-2xl font-heading font-bold text-center">{PERSONAL_QOL_TITLE}</h1></div>
-      <p className="text-muted-foreground text-center leading-relaxed mb-8">32 שאלות · שמונת ממדי איכות החיים</p>
+      <p className="text-muted-foreground text-center leading-relaxed mb-8">32 שאלות · שמונת ממדי איכות החיים<br />החיים האישיים, המשפחתיים, החברתיים והזוגיים — ללא התמקדות בעבודה</p>
       <fieldset disabled={busy}>
         <legend className="text-base font-semibold mb-3">מי ממלא/ת היום?</legend>
         <div className="grid grid-cols-2 gap-3">

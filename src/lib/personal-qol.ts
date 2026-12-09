@@ -4,7 +4,11 @@ export const PERSONAL_QOL_NAMES = ["זהבית", "רפאל"] as const;
 export const PERSONAL_QOL_PATH = "/forms/personal-qol";
 export const PERSONAL_QOL_TITLE = "שאלון איכות חיים — זהבית ורפאל";
 export function personalQolWording(text: string, name: string) {
-  return text.replace(/([א-ת]+)\/([הת])/g, (_match, base: string, suffix: string) => name === "זהבית" ? base + suffix : base);
+  return text.replace(/([א-ת]+)\/([הת])/g, (_match, base: string, suffix: string) => {
+    if (name !== "זהבית") return base;
+    const stem = base.replace(/[ךםןףץ]$/, (letter) => ({ "ך": "כ", "ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ" }[letter] ?? letter));
+    return stem + suffix;
+  });
 }
 export interface PersonalQolRound {
   id: string;
