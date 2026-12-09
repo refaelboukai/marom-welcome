@@ -10,11 +10,13 @@ import InclusionAdmin from "@/components/InclusionAdmin";
 import ExitAdmin from "@/components/ExitAdmin";
 import TripAdmin from "@/components/TripAdmin";
 import ParentCoachAdmin from "@/components/ParentCoachAdmin";
+import PersonalQolAdmin from "@/components/PersonalQolAdmin";
+import { PERSONAL_QOL_PATH, PERSONAL_QOL_TITLE } from "@/lib/personal-qol";
 import FormEditor from "@/components/FormEditor";
 import { APP_URL } from "@/lib/app-url";
 import { Button } from "@/components/ui/button";
 
-type FormKey = "enrollment" | "short-day" | "inclusion" | "exit" | "trip" | "coach" | null;
+type FormKey = "enrollment" | "short-day" | "inclusion" | "exit" | "trip" | "coach" | "personal-qol" | null;
 type Tab = "manage" | "edit" | "preview";
 
 const CARDS = [
@@ -35,6 +37,12 @@ const DigitalFormsAdmin = () => {
   const [tab, setTab] = useState<Tab>("manage");
   const [onlyCoach, setOnlyCoachState] = useState(false);
   useEffect(() => { getOnlyCoach().then(setOnlyCoachState); }, []);
+
+  if (open === "personal-qol") return <div className="space-y-4">
+    <Button variant="ghost" className="gap-2" onClick={() => setOpen(null)}><ArrowRight className="w-4 h-4" />חזרה לטפסים הדיגיטליים</Button>
+    <h2 className="font-heading font-bold text-lg">{PERSONAL_QOL_TITLE}</h2>
+    <PersonalQolAdmin />
+  </div>;
 
   if (open === "coach") {
     return (
@@ -96,6 +104,20 @@ const DigitalFormsAdmin = () => {
       </div>
       <p className="text-sm text-muted-foreground mb-4">בחרו טופס לניהול. הקישורים הציבורים ניתנים לשליחה להורים בוואטסאפ.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="intake-card-soft text-right">
+          <div className="flex items-start gap-3">
+            <HeartPulse className="w-7 h-7 text-primary shrink-0" />
+            <div className="flex-1 min-w-0">
+              <h3 className="font-heading font-semibold text-base mb-1">{PERSONAL_QOL_TITLE}</h3>
+              <p className="text-xs text-muted-foreground">מילויים אישיים לפי תאריך, בשמונת ממדי איכות החיים.</p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <Button size="sm" className="gap-2" onClick={async () => { const ok = await copyText(labeledLink(PERSONAL_QOL_TITLE, `${APP_URL}${PERSONAL_QOL_PATH}`)); if (ok) toast.success("הקישור הועתק"); else toast.error("לא ניתן להעתיק את הקישור"); }}><Copy className="w-4 h-4" />העתקת קישור</Button>
+                <Button size="sm" variant="outline" onClick={() => setOpen("personal-qol")}><ListChecks className="w-4 h-4 ml-2" />מילויים שהתקבלו</Button>
+                <Button size="sm" variant="outline" asChild><a href={PERSONAL_QOL_PATH} target="_blank" rel="noreferrer"><Eye className="w-4 h-4 ml-2" />פתיחת השאלון</a></Button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div className="intake-card-soft text-right">
           <div className="flex items-start gap-3">
             <span className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center flex-shrink-0"><HeartPulse className="w-6 h-6 text-primary" /></span>

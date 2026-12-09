@@ -1,4 +1,5 @@
 # Architecture rules
+- Personal QoL rounds reuse staff self-report scoring and exports; name-only entry can only create rounds, completed rounds are immutable, and history is available solely through an edge function with a secret-backed admin code to prevent disclosure by name.
 
 - Extract narrative Excel uploads locally with the shared spreadsheet reader before the existing student-summary review/save flow; preserve all sheets and row boundaries to retain student context.
 

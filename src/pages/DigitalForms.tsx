@@ -8,6 +8,13 @@ import { ACADEMIC_YEAR } from "@/lib/short-day";
 
 const FORMS = [
   {
+    to: "/forms/personal-qol",
+    icon: HeartPulse,
+    title: "שאלון איכות חיים — זהבית ורפאל",
+    desc: "איכות חיים אישית בשמונה תחומים.",
+    tag: "זהבית ורפאל",
+  },
+  {
     to: "/forms/staff-student-qol",
     icon: HeartPulse,
     title: "שאלון איכות חיים לתלמיד/ה — הערכת צוות",

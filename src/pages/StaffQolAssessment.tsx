@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import LikertScale from "@/components/LikertScale";
 import { renderHTMLToPDF } from "@/lib/pdf-export";
 import logo from "@/assets/logo.jpeg";
+import { personalQolWording } from "@/lib/personal-qol";
 import {
   STAFF_QOL_ITEMS as SELF_QOL_ITEMS,
   STAFF_QOL_DOMAINS as SELF_QOL_DOMAINS,
@@ -20,19 +21,46 @@ const DOMAIN_ICONS = { emotional: Heart, interpersonal: Users, material: Wallet,
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] ?? char));
 
-const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) => {
-  const STAFF_QOL_ITEMS = studentMode ? STAFF_STUDENT_QOL_ITEMS : SELF_QOL_ITEMS;
+export interface SavedQolMode {
+  name: string;
+  responses?: Record<string, number>;
+  submittedAt?: string;
+  onSubmit?: (responses: Record<string, number>) => Promise<string>;
+  onNewRound?: () => void;
+}
+
+const StaffQolAssessment = ({ studentMode = false, savedMode }: { studentMode?: boolean; savedMode?: SavedQolMode }) => {
+  const STAFF_QOL_ITEMS = studentMode ? STAFF_STUDENT_QOL_ITEMS : savedMode ? SELF_QOL_ITEMS.map((item) => ({ ...item, text: personalQolWording(item.text, savedMode.name) })) : SELF_QOL_ITEMS;
   const STAFF_QOL_DOMAINS = studentMode ? STAFF_STUDENT_QOL_DOMAINS : SELF_QOL_DOMAINS;
   const TOTAL_PAGES = Math.ceil(STAFF_QOL_ITEMS.length / ITEMS_PER_PAGE);
-  const [stage, setStage] = useState<"intro" | "quiz" | "results">("intro");
-  const [name, setName] = useState("");
+  const [stage, setStage] = useState<"intro" | "quiz" | "results">(savedMode ? savedMode.responses ? "results" : "quiz" : "intro");
+  const [name, setName] = useState(savedMode?.name ?? "");
   const [nameError, setNameError] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
   const [page, setPage] = useState(0);
-  const [responses, setResponses] = useState<Record<string, number>>({});
+  const [responses, setResponses] = useState<Record<string, number>>(savedMode?.responses ?? {});
   const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [submittedAt, setSubmittedAt] = useState(savedMode?.submittedAt);
+  const reportDate = submittedAt ? new Date(submittedAt) : new Date();
+  const finish = async () => {
+    if (saving) return;
+    setSaveError("");
+    if (savedMode?.onSubmit) {
+      setSaving(true);
+      try { setSubmittedAt(await savedMode.onSubmit(responses)); }
+      catch (error) { setSaveError(error instanceof Error ? error.message : "השמירה נכשלה. התשובות נשארו כאן; נסו שוב."); return; }
+      finally { setSaving(false); }
+    }
+    setStage("results");
+    window.scrollTo({ top: 0 });
+  };
 
-  const results = useMemo(() => studentMode ? computeStaffStudentQolResults(responses) : computeStaffQolResults(responses), [responses, studentMode]);
+  const results = useMemo(() => {
+    const computed = studentMode ? computeStaffStudentQolResults(responses) : computeStaffQolResults(responses);
+    return savedMode ? { ...computed, domains: computed.domains.map((domain) => ({ ...domain, topItems: domain.topItems.map((text) => personalQolWording(text, savedMode.name)), growthItems: domain.growthItems.map((text) => personalQolWording(text, savedMode.name)) })) } : computed;
+  }, [responses, studentMode, savedMode?.name]);
   const pageItems = STAFF_QOL_ITEMS.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
   const pageDone = pageItems.every((i) => typeof responses[i.id] === "number");
 
@@ -69,9 +97,9 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
       <div style="font-family:'Assistant','Heebo',Arial,sans-serif;direction:rtl;padding:34px 30px;background:#f4f9f6;color:#1a2b26;">
         <div data-section style="text-align:center;border-bottom:3px solid #4a9a7a;padding-bottom:16px;margin-bottom:20px;">
           <img src="${logo}" style="width:76px;height:76px;object-fit:contain;margin:0 auto 8px;display:block;" onerror="this.style.display='none'" />
-          <h1 style="margin:0;font-size:23px;font-weight:800;color:#173f33;">${studentMode ? "איכות חיים — הערכת צוות על תלמיד/ה" : "איכות חיים — תמונת מצב אישית לאנשי צוות"}</h1>
+          <h1 style="margin:0;font-size:23px;font-weight:800;color:#173f33;">${studentMode ? "איכות חיים — הערכת צוות על תלמיד/ה" : savedMode ? "איכות חיים — תמונת מצב אישית" : "איכות חיים — תמונת מצב אישית לאנשי צוות"}</h1>
           <p style="margin:6px 0 0;font-size:13px;color:#4a9a7a;font-weight:700;">${STAFF_QOL_DOMAINS.map((d) => d.label).join(" · ")}</p>
-          <p style="margin:6px 0 0;font-size:11px;color:#777;">${name ? escapeHTML(name) + " · " : ""}${new Date().toLocaleDateString("he-IL")}</p>
+          <p style="margin:6px 0 0;font-size:11px;color:#777;">${name ? escapeHTML(name) + " · " : ""}${reportDate.toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })}</p>
         </div>
         <div data-section style="background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:14px;text-align:center;">
           <p style="margin:0;font-size:13px;color:#33443f;">${studentMode ? "ציון לפי המידע שנמסר" : "ציון כולל"}: <b style="font-size:16px;color:#4a9a7a;">${results.overall.toFixed(2)} / 5</b></p>
@@ -83,7 +111,7 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
         </div>
       </div>`;
 
-      await renderHTMLToPDF(html, `איכות_חיים_${studentMode ? "תלמיד" : "צוות"}${name ? "_" + name.replace(/[\/<>:"|?*]/g, "_") : ""}.pdf`, options);
+      await renderHTMLToPDF(html, `איכות_חיים_${studentMode ? "תלמיד" : "צוות"}${name ? "_" + name.replace(/[\/<>:"|?*]/g, "_") : ""}${savedMode ? "_" + reportDate.toISOString().slice(0, 10) : ""}.pdf`, options);
     } catch (error) {
       setDownloadError(true);
       throw error;
@@ -173,27 +201,29 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
               <LikertScale
                 questionNumber={page * ITEMS_PER_PAGE + idx + 1}
                 questionText={item.text}
+                gender={savedMode ? savedMode.name === "זהבית" ? "female" : "male" : "unknown"}
                 value={responses[item.id]}
-                onChange={(val) => setResponses((p) => ({ ...p, [item.id]: val }))}
+                onChange={(val) => { if (!saving) setResponses((p) => ({ ...p, [item.id]: val })); }}
               />
               {studentMode && <Button variant={responses[item.id] === 0 ? "secondary" : "outline"} aria-pressed={responses[item.id] === 0} className="w-full mb-3 text-xs" onClick={() => setResponses((previous) => ({ ...previous, [item.id]: 0 }))}>אין לי מספיק מידע</Button>}
               </div>
             ))}
           </div>
 
+          {saveError && <p role="alert" className="text-sm text-destructive mt-4">{saveError} התשובות נשארו במסך ולא אבדו.</p>}
           <div className="flex gap-3 mt-6">
             {page > 0 && (
-              <Button onClick={() => { setPage((p) => p - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              <Button disabled={saving} onClick={() => { setPage((p) => p - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 className="btn-intake bg-secondary text-secondary-foreground flex-1">חזרה</Button>
             )}
             <Button
-              disabled={!pageDone}
+              disabled={!pageDone || saving}
               onClick={() => {
                 if (page < TOTAL_PAGES - 1) { setPage((p) => p + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }
-                else { setStage("results"); window.scrollTo({ top: 0 }); }
+                else { void finish(); }
               }}
               className={`btn-intake flex-1 ${pageDone ? "bg-primary text-primary-foreground shadow-md" : "bg-muted text-muted-foreground cursor-not-allowed"}`}>
-              {page === TOTAL_PAGES - 1 ? "הצג תוצאות" : "המשך"}
+              {saving ? <><Loader2 className="w-4 h-4 animate-spin ml-2" /> שומר…</> : page === TOTAL_PAGES - 1 ? savedMode ? "שמירה והצגת תוצאות" : "הצג תוצאות" : "המשך"}
             </Button>
           </div>
         </div>
@@ -210,6 +240,7 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
             <CheckCircle2 className="w-7 h-7 text-success" />
           </div>
           <h1 className="font-heading font-bold text-2xl">{studentMode ? `תמונת מצב — ${name}` : "תמונת המצב האישית שלך"}</h1>
+          {savedMode && <p className="text-sm text-success mt-2">נשמר במערכת · {reportDate.toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })}</p>}
           <p className="text-sm text-muted-foreground mt-1">{name && !studentMode ? `${name} · ` : ""}{results.overall ? `ציון כולל ${results.overall.toFixed(2)} מתוך 5` : "אין מספיק מידע לחישוב ציון"}</p>
           {studentMode && <p className="text-sm text-muted-foreground mt-3 leading-relaxed">הערכת צוות לפי מידע ידוע ב־{results.answered} מתוך 32 היגדים. היגדים ללא מידע אינם נכללים בציון. זו אינה החוויה המדווחת של התלמיד/ה; לפני הסקת מסקנות חשוב לשלב גם את הקול האישי שלו/ה.</p>}
         </div>
@@ -265,19 +296,19 @@ const StaffQolAssessment = ({ studentMode = false }: { studentMode?: boolean }) 
         {downloadError && <p role="alert" className="text-sm text-destructive mt-4">לא ניתן להוריד את הדוח כרגע. תמונת המצב נשארת מוצגת; אפשר לנסות שוב.</p>}
         <div className="flex flex-col sm:flex-row gap-3 mt-6">
           <DocumentActions generate={handleDownload} disabled={exporting} />
-          <Button onClick={() => { setResponses({}); setName(""); setPage(0); setStage("intro"); window.scrollTo({ top: 0 }); }}
+          {(!savedMode || savedMode.onNewRound) && <Button onClick={() => { if (savedMode?.onNewRound) { savedMode.onNewRound(); return; } setResponses({}); setName(""); setPage(0); setStage("intro"); window.scrollTo({ top: 0 }); }}
             className="btn-intake bg-secondary text-secondary-foreground flex-1 gap-2">
-            <RotateCcw className="w-4 h-4" /> מילוי מחדש
-          </Button>
+            <RotateCcw className="w-4 h-4" /> {savedMode ? "פתיחת סבב נוסף" : "מילוי מחדש"}
+          </Button>}
         </div>
 
         <p className="text-[11px] text-muted-foreground text-center mt-5 leading-relaxed">
-          {studentMode ? "הערכת צוות לפי שמונת ממדי איכות החיים של Schalock ו־Verdugo, בניסוח מותאם לתלמידים." : "דיווח עצמי לפי שמונת ממדי איכות החיים של Schalock ו־Verdugo, בניסוח מותאם לצוות."} אינו שאלון מדידה מתוקף ואינו אבחון. התשובות אינן נשמרות במערכת.
+          {studentMode ? "הערכת צוות לפי שמונת ממדי איכות החיים של Schalock ו־Verdugo, בניסוח מותאם לתלמידים." : "דיווח עצמי לפי שמונת ממדי איכות החיים של Schalock ו־Verdugo, בניסוח מותאם לצוות."} אינו שאלון מדידה מתוקף ואינו אבחון. {savedMode ? "המילוי נשמר לפי תאריך ואינו מחליף מילויים קודמים." : "התשובות אינן נשמרות במערכת."}
         </p>
 
-        <Button onClick={() => { if (studentMode && !name.trim()) { setNameError(true); document.getElementById("qol-name")?.focus(); return; } setName(name.trim()); setStage("quiz"); window.scrollTo({ top: 0 }); }} className="mt-4 mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+        {!savedMode && <Button onClick={() => { if (studentMode && !name.trim()) { setNameError(true); document.getElementById("qol-name")?.focus(); return; } setName(name.trim()); setStage("quiz"); window.scrollTo({ top: 0 }); }} className="mt-4 mx-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <ChevronRight className="w-3.5 h-3.5" /> חזרה לשאלון
-        </Button>
+        </Button>}
       </div>
     </div>
   );

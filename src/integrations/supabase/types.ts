@@ -803,6 +803,37 @@ export type Database = {
         }
         Relationships: []
       }
+      personal_qol_rounds: {
+        Row: {
+          access_token: string
+          created_at: string
+          id: string
+          participant_name: string
+          responses: NonNullable<Json>
+          status: string
+          submitted_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_token?: string
+          created_at?: string
+          id?: string
+          participant_name: string
+          responses?: NonNullable<Json>
+          status?: string
+          submitted_at?: string | null
+        }
+        Update: {
+          access_token?: string
+          created_at?: string
+          id?: string
+          participant_name?: string
+          responses?: NonNullable<Json>
+          status?: string
+          submitted_at?: string | null
+        }
+        Relationships: []
+      }
       school_settings: {
         Row: {
           id: string
