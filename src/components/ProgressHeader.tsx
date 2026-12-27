@@ -1,13 +1,15 @@
+import { russianBilingualView } from "@/components/IntakeRussianView";
 interface ProgressHeaderProps {
+  bilingualRussian?: boolean;
   current: number;
   total: number;
   sectionLabel?: string;
 }
 
-const ProgressHeader = ({ current, total, sectionLabel }: ProgressHeaderProps) => {
+const ProgressHeader = ({ bilingualRussian = false, current, total, sectionLabel }: ProgressHeaderProps) => {
   const percentage = Math.round((current / total) * 100);
 
-  return (
+  return russianBilingualView((
     <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm pb-3 pt-2 px-1">
       {sectionLabel && (
         <p className="text-sm text-primary mb-1.5 font-heading font-semibold">{sectionLabel}</p>
@@ -27,7 +29,7 @@ const ProgressHeader = ({ current, total, sectionLabel }: ProgressHeaderProps) =
         {percentage < 100 ? "ענה על כל השאלות בכל עמוד כדי להמשיך" : "כל השאלות נענו — ניתן לסיים ✓"}
       </p>
     </div>
-  );
+  ), bilingualRussian);
 };
 
 export default ProgressHeader;

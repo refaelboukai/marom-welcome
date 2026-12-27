@@ -1,3 +1,5 @@
+import { isRussianIntake } from "@/data/intake-russian";
+import { russianBilingualView } from "@/components/IntakeRussianView";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getSessionDB, updateSessionDB, getActiveRoundForSession, updateAssessmentRound, AssessmentRound } from "@/lib/supabase-storage";
@@ -12,6 +14,7 @@ const ParentFlow = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const bilingualRussian = isRussianIntake(sessionId);
   const backTo = searchParams.get("from") === "viewer" ? "/viewer" : "/";
   const [session, setSession] = useState<IntakeSession | null>(null);
   const [step, setStep] = useState<Step>("welcome");
@@ -126,17 +129,17 @@ const ParentFlow = () => {
   const handleSaveAndExit = useCallback(() => { navigate(backTo); }, [navigate, backTo]);
 
   if (loading) {
-    return (
+    return russianBilingualView((
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
-    );
+    ), bilingualRussian);
   }
 
   if (!session) return null;
 
   if (step === "welcome") {
-    return (
+    return russianBilingualView((
       <div className="min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 bg-background relative safe-top safe-bottom">
         <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
           <LogOut className="w-5 h-5 text-muted-foreground" />
@@ -179,12 +182,12 @@ const ParentFlow = () => {
           </button>
         </div>
       </div>
-    );
+    ), bilingualRussian);
   }
 
   if (step === "questionnaire") {
     const responses = isReassessment && activeRound ? activeRound.parent_responses : isReassessment ? (session.reassessmentParentResponses || {}) : session.parentResponses;
-    return (
+    return russianBilingualView((
       <div className="min-h-screen py-6 px-0 sm:px-2 bg-background relative safe-top safe-bottom">
         <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
           <button onClick={handleSaveAndExit} className="p-2 rounded-xl hover:bg-muted transition-colors" title="שמור וצא">
@@ -199,6 +202,7 @@ const ParentFlow = () => {
         </button>
         <QuestionnaireFlow
           role="parent"
+          bilingualRussian={bilingualRussian}
           responses={responses}
           openResponses={isReassessment ? {} : (session.parentOpenResponse ? { parent_comment: session.parentOpenResponse } : {})}
           onUpdateResponse={handleUpdateResponse}
@@ -208,10 +212,10 @@ const ParentFlow = () => {
           allowedSections={activeRound?.sections}
         />
       </div>
-    );
+    ), bilingualRussian);
   }
 
-  return (
+  return russianBilingualView((
     <div className="min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 bg-background relative safe-top safe-bottom">
       <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
         <LogOut className="w-5 h-5 text-muted-foreground" />
@@ -234,7 +238,7 @@ const ParentFlow = () => {
         </button>
       </div>
     </div>
-  );
+  ), bilingualRussian);
 };
 
 export default ParentFlow;

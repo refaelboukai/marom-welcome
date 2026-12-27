@@ -1,3 +1,4 @@
+import { russianBilingualView } from "@/components/IntakeRussianView";
 import { useState, useCallback, useMemo } from "react";
 import { questionnaireItems as allItems, ITEMS_PER_PAGE, sectionOrder, likertLabels, likertLabelsCharacterizes } from "@/data/questionnaires";
 import LikertScale from "./LikertScale";
@@ -7,6 +8,7 @@ import { LogOut } from "lucide-react";
 import { Gender, createGenderedText } from "@/lib/gender-utils";
 
 interface QuestionnaireFlowProps {
+  bilingualRussian?: boolean;
   role: "student" | "parent";
   responses: Record<string, number>;
   openResponses?: Record<string, string>;
@@ -20,6 +22,7 @@ interface QuestionnaireFlowProps {
 
 const QuestionnaireFlow = ({
   role,
+  bilingualRussian = false,
   responses,
   openResponses = {},
   onUpdateResponse,
@@ -87,9 +90,10 @@ const QuestionnaireFlow = ({
 
   const globalOffset = currentPage * ITEMS_PER_PAGE;
 
-  return (
-    <div className="max-w-lg md:max-w-2xl mx-auto px-4 sm:px-6 pb-8">
+  return russianBilingualView((
+    <div className={`max-w-lg md:max-w-2xl mx-auto px-4 sm:px-6 pb-8 ${bilingualRussian ? "pt-14" : ""}`}>
       <ProgressHeader
+        bilingualRussian={bilingualRussian}
         current={totalAnswered}
         total={totalItems}
         sectionLabel={currentSection?.label}
@@ -112,6 +116,7 @@ const QuestionnaireFlow = ({
         <div className="mt-4 space-y-2">
           {currentItems.map((item, idx) => (
             <LikertScale
+              bilingualRussian={bilingualRussian}
               key={item.id}
               questionNumber={globalOffset + idx + 1}
               questionText={role === "student" ? (gender === "female" && item.studentTextFemale ? item.studentTextFemale : item.studentText) : item.parentText}
@@ -195,7 +200,7 @@ const QuestionnaireFlow = ({
         </p>
       )}
     </div>
-  );
+  ), bilingualRussian);
 };
 
 export default QuestionnaireFlow;

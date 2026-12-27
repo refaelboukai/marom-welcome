@@ -1,3 +1,5 @@
+import { isRussianIntake, registerRuleTranslations } from "@/data/intake-russian";
+import { russianBilingualView } from "@/components/IntakeRussianView";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { getSessionDB, updateSessionDB, getActiveRoundForSession, updateAssessmentRound, AssessmentRound, getSchoolRules, DEFAULT_SCHOOL_RULES } from "@/lib/supabase-storage";
@@ -8,6 +10,8 @@ import { Heart, BookOpen, Brain, Lightbulb, Star, Sparkles, Loader2, RotateCcw, 
 import SignatureCanvas from "react-signature-canvas";
 import { supabase } from "@/integrations/supabase/client";
 import { getStudentGender, createGenderedText, Gender } from "@/lib/gender-utils";
+
+registerRuleTranslations(DEFAULT_SCHOOL_RULES);
 
 type Step = "welcome" | "consent" | "explanation" | "questionnaire" | "complete";
 
@@ -44,6 +48,7 @@ const StudentFlow = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const bilingualRussian = isRussianIntake(sessionId);
   const backTo = searchParams.get("from") === "viewer" ? "/viewer" : "/";
   const [session, setSession] = useState<IntakeSession | null>(null);
   const [step, setStep] = useState<Step>("welcome");
@@ -55,7 +60,7 @@ const StudentFlow = () => {
   const [schoolRules, setSchoolRules] = useState<string[]>(DEFAULT_SCHOOL_RULES);
   const sigCanvasRef = useRef<SignatureCanvas>(null);
 
-  const gender = useMemo(() => session ? getStudentGender(session.studentName) : "unknown" as Gender, [session?.studentName]);
+  const gender = useMemo(() => bilingualRussian ? "female" : session ? getStudentGender(session.studentName) : "unknown" as Gender, [session?.studentName, bilingualRussian]);
   const g = useMemo(() => createGenderedText(gender), [gender]);
   const explanationCards = useMemo(() => getExplanationCards(g), [g]);
 
@@ -193,17 +198,17 @@ const StudentFlow = () => {
   };
 
   if (loading) {
-    return (
+    return russianBilingualView((
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
-    );
+    ), bilingualRussian);
   }
 
   if (!session) return null;
 
   if (step === "welcome") {
-    return (
+    return russianBilingualView((
       <div className="min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 bg-background relative safe-top safe-bottom">
         <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
           <LogOut className="w-5 h-5 text-muted-foreground" />
@@ -235,11 +240,11 @@ const StudentFlow = () => {
           </button>
         </div>
       </div>
-    );
+    ), bilingualRussian);
   }
 
   if (step === "consent") {
-    return (
+    return russianBilingualView((
       <div className="min-h-screen px-4 sm:px-6 py-6 bg-background relative safe-top safe-bottom">
         <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
           <LogOut className="w-5 h-5 text-muted-foreground" />
@@ -298,11 +303,11 @@ const StudentFlow = () => {
           </div>
         </div>
       </div>
-    );
+    ), bilingualRussian);
   }
 
   if (step === "explanation") {
-    return (
+    return russianBilingualView((
       <div className="min-h-screen px-4 sm:px-6 py-8 bg-background relative safe-top safe-bottom">
         <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
           <LogOut className="w-5 h-5 text-muted-foreground" />
@@ -332,12 +337,12 @@ const StudentFlow = () => {
           </div>
         </div>
       </div>
-    );
+    ), bilingualRussian);
   }
 
   if (step === "questionnaire") {
     const responses = isReassessment && activeRound ? activeRound.student_responses : isReassessment ? (session.reassessmentStudentResponses || {}) : session.studentResponses;
-    return (
+    return russianBilingualView((
       <div className="min-h-screen py-6 px-0 sm:px-2 bg-background relative safe-top safe-bottom">
         <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
           <button onClick={handleSaveAndExit} className="p-2 rounded-xl hover:bg-muted transition-colors" title="שמור וצא">
@@ -352,6 +357,7 @@ const StudentFlow = () => {
         </button>
         <QuestionnaireFlow
           role="student"
+          bilingualRussian={bilingualRussian}
           responses={responses}
           openResponses={session.studentOpenResponses}
           onUpdateResponse={handleUpdateResponse}
@@ -362,10 +368,10 @@ const StudentFlow = () => {
           allowedSections={activeRound?.sections}
         />
       </div>
-    );
+    ), bilingualRussian);
   }
 
-  return (
+  return russianBilingualView((
     <div className="min-h-screen flex flex-col items-center justify-center px-4 bg-background relative">
       <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
         <LogOut className="w-5 h-5 text-muted-foreground" />
@@ -391,7 +397,7 @@ const StudentFlow = () => {
         </button>
       </div>
     </div>
-  );
+  ), bilingualRussian);
 };
 
 export default StudentFlow;

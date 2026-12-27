@@ -1,7 +1,9 @@
+import { russianBilingualView } from "@/components/IntakeRussianView";
 import { likertLabels } from "@/data/questionnaires";
 import { Gender } from "@/lib/gender-utils";
 
 interface LikertScaleProps {
+  bilingualRussian?: boolean;
   value?: number;
   onChange: (value: number) => void;
   questionText: string;
@@ -10,9 +12,9 @@ interface LikertScaleProps {
   labels?: Array<{ value: number; label: string; labelFemale?: string }>;
 }
 
-const LikertScale = ({ value, onChange, questionText, questionNumber, gender = "unknown", labels }: LikertScaleProps) => {
+const LikertScale = ({ bilingualRussian = false, value, onChange, questionText, questionNumber, gender = "unknown", labels }: LikertScaleProps) => {
   const opts = labels ?? likertLabels;
-  return (
+  return russianBilingualView((
     <div className="intake-card-soft animate-fade-in mb-3">
       <p className="text-sm sm:text-base font-medium mb-3 sm:mb-4 leading-relaxed">
         <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold ml-2">{questionNumber}</span>
@@ -40,7 +42,7 @@ const LikertScale = ({ value, onChange, questionText, questionNumber, gender = "
         <p className="text-[10px] text-success mt-1.5 text-center">✓ נשמר</p>
       )}
     </div>
-  );
+  ), bilingualRussian);
 };
 
 export default LikertScale;
