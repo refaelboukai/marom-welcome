@@ -1,5 +1,5 @@
 # Architecture rules
-- Intake Russian translations are static and activated only by the designated intake record ID; the shared bilingual presenter changes display text only, preserving question IDs, answer values, persistence and scoring.
+- Intake Russian translations are static and activated only by the designated intake record ID (the shared entry page, which has no record yet, by the lang=ru parameter that only that record's links carry); the shared bilingual presenter changes display text only, preserving question IDs, answer values, persistence and scoring.
 - Personal QoL rounds reuse staff self-report scoring and exports; name-only entry can only create rounds, completed rounds are immutable, and history is available solely through an edge function with a secret-backed admin code to prevent disclosure by name.
 - Keep personal QoL items, explanations and recommendations in a separate profile reused by the questionnaire and exports; completed rounds before the profile revision date retain their original staff profile so changed wording does not reinterpret historical answers.
 

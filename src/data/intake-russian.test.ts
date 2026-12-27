@@ -1,7 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { isRussianIntake, MARIA_INTAKE_ID, russianItems, translateIntakeRussian } from "./intake-russian";
+import { describe, it, expect, vi } from "vitest";
+import { isRussianEntry, registerRuleTranslations, isRussianIntake, MARIA_INTAKE_ID, russianItems, translateIntakeRussian } from "./intake-russian";
 import { questionnaireItems, likertLabels, likertLabelsCharacterizes } from "./questionnaires";
 import { OPEN_QUESTION_LABELS } from "@/lib/types";
+import { DEFAULT_SCHOOL_RULES } from "@/lib/supabase-storage";
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
 describe("Maria's bilingual intake", () => {
   it("enables Russian only for Maria's exact existing record", () => {
@@ -29,5 +32,15 @@ describe("Maria's bilingual intake", () => {
     for (const label of Object.values(OPEN_QUESTION_LABELS)) {
       expect(translateIntakeRussian(label)).toMatch(/[А-Яа-яЁё]/);
     }
+  });
+  it("translates every school rule", () => {
+    registerRuleTranslations(DEFAULT_SCHOOL_RULES);
+    const translated = DEFAULT_SCHOOL_RULES.map(translateIntakeRussian);
+    expect(new Set(translated).size).toBe(DEFAULT_SCHOOL_RULES.length);
+    for (const rule of translated) expect(rule).toMatch(/[А-Яа-яЁё]/);
+  });
+  it("switches the shared entry page to Russian only through Maria's link", () => {
+    expect(isRussianEntry("?code=ABC&lang=ru")).toBe(true);
+    for (const search of ["", "?code=ABC", "?lang=he"]) expect(isRussianEntry(search)).toBe(false);
   });
 });

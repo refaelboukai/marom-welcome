@@ -1,4 +1,4 @@
-import { APP_URL } from "@/lib/app-url";
+import { buildIntakeMessage } from "@/lib/intake-message";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { getSessionsDB, resetAllSessionsDB, createSessionDB, getReminderMessage, updateSessionDB, getClassGroups, saveClassGroups, DEFAULT_CLASS_GROUPS, ClassGroupsMap } from "@/lib/supabase-storage";
@@ -135,7 +135,9 @@ const Dashboard = () => {
       alert(`לא הוזן מספר טלפון תקין עבור ${name}. ניתן להוסיף דרך פרופיל התלמיד או ייבוא קובץ.`);
       return;
     }
-    const msg = `${reminderMessage}\n\nקוד אישי: ${code}\nכניסה ישירה: ${APP_URL}/?code=${code}`;
+    const target = sessions.find((s) => s.studentCode === code || s.parentCode === code);
+    const role = target?.studentCode === code ? "student" : "parent";
+    const msg = buildIntakeMessage({ sessionId: target?.id, role, kind: "reminder", hebrew: reminderMessage, code });
     openWhatsApp(phone, msg);
   };
 

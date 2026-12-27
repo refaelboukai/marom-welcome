@@ -17,7 +17,7 @@ const LikertScale = ({ bilingualRussian = false, value, onChange, questionText, 
   return russianBilingualView((
     <div className="intake-card-soft animate-fade-in mb-3">
       <p className="text-sm sm:text-base font-medium mb-3 sm:mb-4 leading-relaxed">
-        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold ml-2">{questionNumber}</span>
+        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold me-2">{questionNumber}</span>
         {questionText}
       </p>
       <div className="grid grid-cols-5 gap-1.5 sm:gap-2">

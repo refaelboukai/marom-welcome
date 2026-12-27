@@ -1,4 +1,5 @@
 # Tasks
+- [x] Extend Maria’s Russian to the entry page, school rules and WhatsApp messages; proofread all Russian text at native level.
 - [x] Translate Maria’s student and parent questionnaires into Russian above Hebrew only for her record; check both flows and unchanged Hebrew for others.
 - [x] Add a shared personal quality-of-life link for Zehavit and Rafael, dated immutable submissions, repeat rounds and protected admin history; verify saving and readback.
 - [x] Fix large Excel upload in placement (per-student grouping, progress) and add updated class picture with move/swap suggestions approved one by one.

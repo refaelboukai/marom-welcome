@@ -17,13 +17,13 @@ export const REMINDER_MESSAGE = `שלום,
 
 /**
  * Normalize an Israeli phone number to E.164 without the leading "+".
- * - Strips spaces, dashes, parentheses.
+ * - Strips spaces, dashes, parentheses and the invisible direction marks phones add when a contact is pasted.
  * - Converts leading "0" to country code 972.
  * - Strips a leading "+" if present.
  */
 export function normalizePhone(raw: string): string | null {
   if (!raw) return null;
-  let p = raw.replace(/[\s\-()]/g, "");
+  let p = raw.replace(/[\s\-()\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
   if (p.startsWith("+")) p = p.slice(1);
   if (p.startsWith("00")) p = p.slice(2);
   if (p.startsWith("0")) p = "972" + p.slice(1);

@@ -19,7 +19,7 @@ import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Responsi
 import { copyText } from "@/lib/clipboard";
 import { openWhatsApp, normalizePhone, preOpenTab } from "@/lib/whatsapp";
 import { getWelcomeMessage } from "@/lib/supabase-storage";
-import { APP_URL } from "@/lib/app-url";
+import { buildIntakeMessage } from "@/lib/intake-message";
 
 
 const StudentProfile = () => {
@@ -447,7 +447,7 @@ const StudentProfile = () => {
     }
     const code = codeOverride ?? (type === "student" ? session.studentCode : session.parentCode);
     const base = await getWelcomeMessage();
-    const msg = `${base}\n\nקוד אישי: ${code}\nכניסה ישירה: ${APP_URL}/?code=${code}`;
+    const msg = buildIntakeMessage({ sessionId: session.id, role: type, kind: "welcome", hebrew: base, code });
     openWhatsApp(rawPhone, msg, preOpened);
   };
 

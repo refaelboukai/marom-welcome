@@ -6,7 +6,7 @@ import { ChevronLeft, Folder, FolderOpen, Loader2, Search, Users, ArrowRight, Li
 import { getClassSpace } from "@/lib/class-spaces";
 import { allQuestionnaireItems, studentParentItems } from "@/data/questionnaires";
 import { openWhatsApp, normalizePhone, preOpenTab } from "@/lib/whatsapp";
-import { APP_URL } from "@/lib/app-url";
+import { buildIntakeMessage } from "@/lib/intake-message";
 
 const STAFF_TOTAL = allQuestionnaireItems.length;
 const SP_TOTAL = studentParentItems.length;
@@ -41,7 +41,7 @@ const ViewerDashboard = () => {
       return;
     }
     const base = await getWelcomeMessage();
-    const msg = `${base}\n\nקוד אישי: ${s.parentCode}\nכניסה ישירה: ${APP_URL}/?code=${s.parentCode}`;
+    const msg = buildIntakeMessage({ sessionId: s.id, role: "parent", kind: "welcome", hebrew: base, code: s.parentCode });
     openWhatsApp(rawPhone, msg, preOpened);
   };
 

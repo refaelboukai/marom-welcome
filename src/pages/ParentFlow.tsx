@@ -1,4 +1,4 @@
-import { isRussianIntake } from "@/data/intake-russian";
+import { RUSSIAN_ENTRY_PARAM, isRussianIntake } from "@/data/intake-russian";
 import { russianBilingualView } from "@/components/IntakeRussianView";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -15,7 +15,8 @@ const ParentFlow = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const bilingualRussian = isRussianIntake(sessionId);
-  const backTo = searchParams.get("from") === "viewer" ? "/viewer" : "/";
+  const home = bilingualRussian ? `/?${RUSSIAN_ENTRY_PARAM}` : "/";
+  const backTo = searchParams.get("from") === "viewer" ? "/viewer" : home;
   const [session, setSession] = useState<IntakeSession | null>(null);
   const [step, setStep] = useState<Step>("welcome");
   const [loading, setLoading] = useState(true);
@@ -141,7 +142,7 @@ const ParentFlow = () => {
   if (step === "welcome") {
     return russianBilingualView((
       <div className="min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 bg-background relative safe-top safe-bottom">
-        <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
+        <button onClick={() => navigate(home)} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
           <LogOut className="w-5 h-5 text-muted-foreground" />
         </button>
         <div className="w-full max-w-md md:max-w-lg animate-fade-in text-center">
@@ -198,7 +199,7 @@ const ParentFlow = () => {
           onClick={() => setStep("welcome")}
           className="absolute top-4 right-4 z-30 flex items-center gap-1 text-sm text-foreground bg-card border border-border px-3 py-2 rounded-xl hover:bg-muted transition-colors"
         >
-          <ChevronRight className="w-4 h-4" /> חזרה
+          <ChevronRight className={`w-4 h-4 ${bilingualRussian ? "rotate-180" : ""}`} /> חזרה
         </button>
         <QuestionnaireFlow
           role="parent"
@@ -217,7 +218,7 @@ const ParentFlow = () => {
 
   return russianBilingualView((
     <div className="min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 bg-background relative safe-top safe-bottom">
-      <button onClick={() => navigate("/")} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
+      <button onClick={() => navigate(home)} className="absolute top-4 left-4 p-2 rounded-xl hover:bg-muted transition-colors" title="התנתק">
         <LogOut className="w-5 h-5 text-muted-foreground" />
       </button>
       <div className="w-full max-w-md md:max-w-lg animate-fade-in text-center">
@@ -233,7 +234,7 @@ const ParentFlow = () => {
         <div className="intake-card mt-6">
           <p className="text-sm text-muted-foreground">💚 אנחנו מעריכים את המעורבות שלך</p>
         </div>
-        <button onClick={() => navigate("/")} className="btn-intake bg-secondary text-secondary-foreground mt-4">
+        <button onClick={() => navigate(home)} className="btn-intake bg-secondary text-secondary-foreground mt-4">
           חזרה למסך הראשי
         </button>
       </div>

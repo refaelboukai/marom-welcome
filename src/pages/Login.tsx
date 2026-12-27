@@ -1,3 +1,5 @@
+import { isRussianEntry } from "@/data/intake-russian";
+import { russianBilingualView } from "@/components/IntakeRussianView";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { findSessionByCodeDB, isAdminCode, initializeSessionsDB } from "@/lib/supabase-storage";
@@ -10,6 +12,7 @@ import { Loader2 } from "lucide-react";
 
 const Login = () => {
   const navigate = useNavigate();
+  const bilingualRussian = isRussianEntry(window.location.search);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -85,7 +88,7 @@ const Login = () => {
     }
   };
 
-  return (
+  return russianBilingualView((
     <div className="min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 bg-gradient-to-b from-background via-background to-primary/5 safe-top safe-bottom">
       <div className="w-full max-w-sm md:max-w-md animate-fade-in text-center">
         <img src={logo} alt="מרום בית אקשטיין" className="h-24 sm:h-28 md:h-32 mx-auto mb-6 rounded-3xl shadow-lg ring-4 ring-primary/10" />
@@ -99,7 +102,7 @@ const Login = () => {
               type="text" value={code}
               onChange={(e) => { setCode(e.target.value); setError(""); }}
               placeholder="הזן את הקוד שקיבלת"
-              className="w-full bg-card border-2 border-input rounded-2xl px-4 py-4 text-center font-mono text-lg tracking-widest focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
+              className={`w-full bg-card border-2 border-input rounded-2xl px-4 py-4 text-center font-mono text-lg tracking-widest ${bilingualRussian ? "placeholder:font-sans placeholder:text-xs placeholder:tracking-normal" : ""} focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all`}
               dir="ltr" autoFocus disabled={loading}
             />
           </div>
@@ -114,7 +117,7 @@ const Login = () => {
         <p className="text-xs text-muted-foreground mt-6">קוד הגישה ניתן על ידי צוות בית הספר</p>
       </div>
     </div>
-  );
+  ), bilingualRussian);
 };
 
 export default Login;
